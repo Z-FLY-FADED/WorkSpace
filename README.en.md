@@ -1,6 +1,6 @@
 # WorkSpace · Personal Workspace
 
-**[简体中文](README.md) · English**
+[简体中文](README.md) · **English**
 
 Bring tasks, knowledge, learning and industry information into a workspace of your own.
 
@@ -54,7 +54,7 @@ Screenshots use isolated test data and show desktop and mobile layouts.
 
 ## Download and get started
 
-Choose an installer from the Assets section of [Releases](https://github.com/Z-FLY-FADED/atlas-personal-workbench/releases/tag/v0.6.0). You do not need to compile the source code to use the app.
+Choose an installer from the Assets section of the [v0.6.0 release](https://github.com/Z-FLY-FADED/atlas-personal-workbench/releases/tag/v0.6.0), or see [all releases](https://github.com/Z-FLY-FADED/atlas-personal-workbench/releases) for other versions. You do not need to compile the source code to use the app.
 
 | Platform | Download and run |
 | --- | --- |

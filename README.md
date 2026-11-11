@@ -1,10 +1,10 @@
 # WorkSpace · 个人工作台
 
-**简体中文 · [English](README.en.md)**
+**简体中文** · [English](README.en.md)
 
 把任务、知识、学习与行业信息，放进同一个属于自己的工作空间。
 
-A personal workspace for Windows and Android: tasks, private knowledge, language learning, job tracking, market research and optional AI assistance. Built with Flutter and Supabase.
+WorkSpace 使用 Flutter 和 Supabase 构建，支持 Windows 和 Android。应用界面和使用文档以中文为主。
 
 [![Release](https://img.shields.io/github/v/release/Z-FLY-FADED/atlas-personal-workbench?include_prereleases&label=preview)](https://github.com/Z-FLY-FADED/atlas-personal-workbench/releases)
 [![Checks](https://github.com/Z-FLY-FADED/atlas-personal-workbench/actions/workflows/native-app.yml/badge.svg?branch=main)](https://github.com/Z-FLY-FADED/atlas-personal-workbench/actions/workflows/native-app.yml)
@@ -52,7 +52,7 @@ AI 默认关闭，公开来源采集与规则筛选无需模型。个人知识�
 
 ## 下载与开始使用
 
-在 [Releases](https://github.com/Z-FLY-FADED/atlas-personal-workbench/releases/tag/v0.6.0) 的 Assets 中选择安装包，普通使用者无需编译源码。
+在 [v0.6.0 发布页](https://github.com/Z-FLY-FADED/atlas-personal-workbench/releases/tag/v0.6.0) 的 Assets 中选择安装包，或前往 [全部版本](https://github.com/Z-FLY-FADED/atlas-personal-workbench/releases) 查看其他发布，普通使用者无需编译源码。
 
 | 平台 | 下载与运行 |
 | --- | --- |
