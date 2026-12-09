@@ -10,7 +10,9 @@ import 'package:atlas_workspace/core/theme/atlas_theme.dart';
 import 'package:atlas_workspace/features/career/career_filters.dart';
 import 'package:atlas_workspace/features/career/career_page.dart';
 import 'package:atlas_workspace/features/market/market_filters.dart';
+import 'package:atlas_workspace/features/market/market_indicators.dart';
 import 'package:atlas_workspace/features/market/market_page.dart';
+import 'package:atlas_workspace/features/market/market_sessions.dart';
 import 'package:atlas_workspace/features/market/quote_service.dart';
 import 'package:atlas_workspace/features/workspace/entity.dart';
 import 'package:atlas_workspace/features/workspace/workspace_controller.dart';
@@ -489,6 +491,199 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       c.dispose();
+    },
+  );
+  testWidgets(
+    'Stock cards adapt to the window and keep their grid width after a search',
+    (tester) async {
+      final layouts = {390.0: 1, 760.0: 2, 1200.0: 4, 2200.0: 6};
+      const height = 1200.0;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(layouts.keys.first, height);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final stocks = (AssetCatalog.cached!['market'] as List)
+          .cast<Map>()
+          .where((stock) => stock['market'] == '港股')
+          .toList();
+      final quoteTime = DateTime.now().toUtc();
+      final market = MarketSession.hongKong;
+      final days = <DateTime>[];
+      for (
+        var day = DateTime.utc(quoteTime.year, quoteTime.month, quoteTime.day);
+        days.length < 25;
+        day = day.subtract(const Duration(days: 1))
+      ) {
+        if (market.hasClosed(day, quoteTime)) days.add(day);
+      }
+      final closedDay = days.first.toIso8601String().substring(0, 10);
+      const prices = [404.0, 71.25, 28.86, 79.5, 63.25];
+      List<List<Object>> history(double price, double slope, int length) =>
+          days.take(length).indexed.map((entry) {
+            final (offset, date) = entry;
+            final close = price * (1 - slope * offset);
+            return <Object>[
+              date.toIso8601String().substring(0, 10),
+              close * (offset.isEven ? 1.01 : .99),
+              close,
+              close * 1.02,
+              close * .98,
+            ];
+          }).toList();
+      final histories = {
+        for (var i = 0; i < prices.length; i++)
+          stocks[i]['secid'].toString(): history(
+            prices[i],
+            i == 1 ? -.01 : .01,
+            i == 2 ? 3 : 25,
+          ),
+        market.indexId: history(25800, .002, 25),
+      };
+      final comparison = {...histories}..remove(stocks[4]['secid']);
+      final repo = FakeRepository()
+        ..rows.add(
+          WorkspaceEntity(
+            id: 'quote-fixture',
+            kind: 'workspace_settings',
+            payload: {
+              'key': 'market-cache',
+              'value': {
+                'source': '测试行情',
+                'fetched_at': quoteTime.toIso8601String(),
+                'collected_at': quoteTime.toIso8601String(),
+                'collection': {
+                  'quotes': prices.length,
+                  'stocks': 5,
+                  'benchmarks': 1,
+                },
+                'quotes': {
+                  for (var index = 0; index < prices.length; index++)
+                    stocks[index]['secid']: {
+                      'price': prices[index],
+                      'change': [1.71, -1.52, 0.91, 0.29, 0.53][index],
+                      'provider_time': quoteTime.toIso8601String(),
+                    },
+                },
+                'daily_candles': histories,
+                'tencent_closed_through': {
+                  for (final id in histories.keys) id: closedDay,
+                },
+                'eastmoney_daily_candles': comparison,
+              },
+            },
+          ),
+        );
+      final controller = WorkspaceController(repo);
+      await controller.start();
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        host(MarketPage(controller: controller), screenshotKey: key),
+      );
+      await settle(tester);
+      final breadth = find.byKey(const ValueKey('market-breadth-scroll'));
+      final lastMarket = find.descendant(
+        of: breadth,
+        matching: find.text('纳斯达克'),
+      );
+      expect(tester.getCenter(lastMarket).dx, greaterThan(layouts.keys.first));
+      await tester.drag(breadth, const Offset(-420, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(lastMarket).dx, lessThan(layouts.keys.first));
+      await tester.tap(find.widgetWithText(ChoiceChip, '港股'));
+      await settle(tester);
+
+      Finder stockCard(int index) =>
+          find.byKey(ValueKey('market-stock-${stocks[index]['secid']}'));
+      Rect cardBounds(int index) => tester.getRect(stockCard(index));
+
+      for (final layout in layouts.entries) {
+        tester.view.physicalSize = Size(layout.key, height);
+        await tester.pumpAndSettle();
+        final first = cardBounds(0);
+        for (var column = 1; column < layout.value; column++) {
+          final card = cardBounds(column);
+          expect(card.top, first.top);
+          expect(card.bottom, first.bottom);
+          expect(card.left, greaterThan(cardBounds(column - 1).right));
+        }
+        expect(cardBounds(layout.value).top, greaterThan(first.bottom));
+        expect(tester.takeException(), isNull);
+        await capture(tester, key, 'market-stock-grid-${layout.key.toInt()}');
+      }
+
+      expect(find.text('市场晴雨表'), findsOneWidget);
+      expect(find.text('偏强'), findsOneWidget);
+      expect(find.text('上涨 4'), findsOneWidget);
+      expect(find.text('下跌 1'), findsOneWidget);
+      expect(find.text('覆盖 5/${stocks.length}'), findsOneWidget);
+      expect(find.text('近 5 日 K 线'), findsNWidgets(4));
+      expect(find.text('近 3 日 K 线'), findsOneWidget);
+      expect(find.text('推荐关注'), findsNWidgets(2));
+      expect(find.text('暂不推荐'), findsOneWidget);
+      expect(find.text('待核验'), findsOneWidget);
+      expect(find.text('暂无近期日 K 线'), findsWidgets);
+      expect(find.text('+1.71%'), findsOneWidget);
+      expect(find.text('HKD'), findsWidgets);
+      expect(
+        tester.getCenter(find.text('读取公开行情')).dy,
+        closeTo(tester.getCenter(find.byType(TextField).first).dy, 2),
+      );
+
+      await tester.tap(find.byTooltip('晴雨表计算口径'));
+      await settle(tester);
+      expect(find.text('晴雨表计算口径'), findsOneWidget);
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText).last).data,
+        contains('净广度'),
+      );
+      await tester.tap(find.text('关闭'));
+      await settle(tester);
+
+      final name = stocks.first['name'];
+      await tester.tap(
+        find.descendant(of: stockCard(0), matching: find.byType(ActionChip)),
+      );
+      await settle(tester);
+      expect(find.text('判断依据 · $name'), findsOneWidget);
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText).last).data,
+        contains('NATR(14)'),
+      );
+      await tester.tap(find.text('关闭'));
+      await settle(tester);
+
+      final desktopWidth = cardBounds(0).width;
+      await tester.enterText(
+        find.byType(TextField).first,
+        stocks.first['code'] as String,
+      );
+      await settle(tester);
+      expect(find.byType(StockCandleChart), findsOneWidget);
+      expect(cardBounds(0).width, desktopWidth);
+      await tester.tap(find.byTooltip('加入自选 · $name'));
+      await settle(tester);
+      expect(find.text('新建 · 自选股票'), findsOneWidget);
+      await tester.tap(find.text('保存'));
+      await settle(tester);
+      expect(find.byTooltip('编辑自选 · $name'), findsOneWidget);
+      expect(
+        repo.rows
+            .where((row) => row.kind == 'watchlist_items')
+            .single
+            .text('instrument_id'),
+        QuoteService.identity(stocks.first),
+      );
+      await tester.tap(find.byTooltip('清空股票搜索'));
+      await settle(tester);
+      expect(
+        find.text(
+          '显示 ${stocks.length} / ${(AssetCatalog.cached!['market'] as List).length} 个标的',
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
     },
   );
   testWidgets(

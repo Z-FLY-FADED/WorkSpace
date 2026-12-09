@@ -11,7 +11,9 @@ import 'entity_editor.dart';
 import 'list_filter_button.dart';
 import '../models/list_filters.dart';
 import '../../core/asset_catalog.dart';
+import '../../features/career/application_cards.dart';
 import '../../features/career/career_filters.dart';
+import '../../features/career/career_tracking.dart';
 import '../../features/market/market_filters.dart';
 
 Future<void> runAction(
@@ -37,12 +39,14 @@ class CollectionPage extends StatefulWidget {
     this.language,
     this.embedded = false,
     this.onOpen,
+    this.onBrowseJobs,
   });
   final WorkspaceController controller;
   final String kind;
   final String? language;
   final bool embedded;
   final ValueChanged<WorkspaceEntity>? onOpen;
+  final VoidCallback? onBrowseJobs;
   @override
   State<CollectionPage> createState() => _CollectionPageState();
 }
@@ -50,6 +54,8 @@ class CollectionPage extends StatefulWidget {
 class _CollectionPageState extends State<CollectionPage> {
   final _search = TextEditingController();
   ListFilters _listFilters = const ListFilters();
+  bool _followUpsOnly = false;
+  bool _recentApplicationsFirst = false;
   @override
   void initState() {
     super.initState();
@@ -94,6 +100,8 @@ class _CollectionPageState extends State<CollectionPage> {
   @override
   Widget build(BuildContext context) {
     final spec = specFor(widget.kind), c = widget.controller;
+    final applications = widget.kind == 'applications';
+    final now = DateTime.now();
     final all = c
         .items(widget.kind)
         .where(
@@ -108,7 +116,7 @@ class _CollectionPageState extends State<CollectionPage> {
     final filterKey = switch (widget.kind) {
       'tasks' => 'horizon',
       'knowledge' => 'primary_category',
-      'projects' || 'quick_notes' || 'applications' => 'status',
+      'projects' || 'quick_notes' => 'status',
       _ => '',
     };
     final filters = [
@@ -119,11 +127,7 @@ class _CollectionPageState extends State<CollectionPage> {
           if (e.text(filterKey).isNotEmpty) e.text(filterKey),
       },
     ];
-    final selected = widget.kind == 'applications'
-        ? (_listFilters.value('status').isEmpty
-              ? '全部'
-              : _listFilters.value('status'))
-        : (filters.contains(_filter) ? _filter : '全部');
+    final selected = filters.contains(_filter) ? _filter : '全部';
     final stockCatalog = (AssetCatalog.cached?['market'] as List? ?? const [])
         .cast<Map>();
     final marketSettings = c
@@ -165,7 +169,7 @@ class _CollectionPageState extends State<CollectionPage> {
             FilterField(
               'status',
               '投递进展',
-              filterOptions(all.map((e) => e.text('status'))),
+              filterOptions(all.map(applicationStatus)),
             ),
             FilterField(
               'company',
@@ -224,6 +228,7 @@ class _CollectionPageState extends State<CollectionPage> {
                   !const ['tasks', 'reminders'].contains(widget.kind) ||
                   (_taskState == '已完成' ? e.flag('done') : !e.flag('done'))) &&
               extraMatch(e) &&
+              (!_followUpsOnly || applicationNeedsFollowUp(e, now)) &&
               (e.payload.values.join(' ').toLowerCase() +
                       (widget.kind == 'watchlist_items'
                           ? ' ${watchlistInstrument(e, stockCatalog)?.values.join(' ') ?? ''}'
@@ -232,21 +237,31 @@ class _CollectionPageState extends State<CollectionPage> {
                   .contains(_query.trim().toLowerCase()),
         )
         .toList();
+    final filtersActive =
+        !_listFilters.isEmpty ||
+        _query.isNotEmpty ||
+        selected != '全部' ||
+        _followUpsOnly ||
+        (['tasks', 'reminders'].contains(widget.kind) && _taskState != '全部状态');
+    if (applications) {
+      if (!_recentApplicationsFirst) items.sort(compareApplicationFollowUps);
+      return _applicationWorkspace(
+        spec,
+        all,
+        items,
+        advancedFields,
+        filtersActive,
+        now,
+      );
+    }
     final description = switch (widget.kind) {
-      'tasks' => '把想做的事写下来，一件一件，有条不紊。',
-      'projects' => '把目标拆成里程碑，让每一步进展都有迹可循。',
-      'quick_notes' => '接住一闪而过的想法，慢慢整理成自己的答案。',
-      'knowledge' => '在阅读与思考之间，建立属于自己的连接。',
-      'reminders' => '给重要的事，留一个恰到好处的提醒。',
-      'profiles' => '关于你，也关于这个空间的样子。',
-      _ => '整理当下的记录，留住每一点积累。',
-    };
-    final eyebrow = switch (widget.kind) {
-      'tasks' => 'MAKE ROOM FOR WHAT MATTERS',
-      'projects' => 'ONE STEP AT A TIME',
-      'quick_notes' => 'LITTLE THOUGHTS, BIG POSSIBILITIES',
-      'knowledge' => 'YOUR KNOWLEDGE GARDEN',
-      _ => 'YOUR PERSONAL SPACE',
+      'tasks' => '按状态查看任务，安排截止日期与优先级。',
+      'projects' => '查看项目进度和关联任务。',
+      'quick_notes' => '记录想法，按关键词查找笔记。',
+      'knowledge' => '按分类管理和检索资料。',
+      'reminders' => '查看即将到期或已完成的提醒。',
+      'profiles' => '管理你的显示名称和个人资料。',
+      _ => '',
     };
     return LayoutBuilder(
       builder: (context, bounds) {
@@ -287,38 +302,24 @@ class _CollectionPageState extends State<CollectionPage> {
                     Row(
                       children: [
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Row(
                             children: [
-                              if (!tight) ...[
-                                Text(
-                                  eyebrow,
-                                  style: const TextStyle(
-                                    fontSize: 9,
-                                    color: AtlasColors.gold,
-                                    letterSpacing: 1.7,
-                                    fontWeight: FontWeight.w600,
+                              Flexible(
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    spec.label,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineMedium
+                                        ?.copyWith(fontSize: tight ? 21 : null),
                                   ),
                                 ),
-                                const SizedBox(height: 8),
-                              ],
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      spec.label,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineMedium
-                                          ?.copyWith(fontSize: tight ? 21 : 26),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  AtlasBadge(
-                                    all.length.toString(),
-                                    color: AtlasColors.gold,
-                                  ),
-                                ],
+                              ),
+                              const SizedBox(width: 8),
+                              AtlasBadge(
+                                all.length.toString(),
+                                color: AtlasColors.accent,
                               ),
                             ],
                           ),
@@ -326,53 +327,25 @@ class _CollectionPageState extends State<CollectionPage> {
                         if (add != null) ...[const SizedBox(width: 12), add],
                       ],
                     ),
-                    if (!tight) ...[
+                    if (!tight && description.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(
                         description,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AtlasColors.muted,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
                     SizedBox(height: tight ? 16 : 24),
                   ],
                   Row(
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _search,
-                          onChanged: (v) => setState(() => _query = v),
-                          decoration: InputDecoration(
-                            hintText: '搜索标题与内容',
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              size: 20,
-                            ),
-                            suffixIcon: _query.isEmpty
-                                ? null
-                                : IconButton(
-                                    tooltip: '清空搜索',
-                                    onPressed: () => setState(() {
-                                      _query = '';
-                                      _search.clear();
-                                    }),
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 18,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                      ),
+                      Expanded(child: _searchField('搜索标题与内容')),
                       if (widget.embedded && add != null) ...[
                         const SizedBox(width: 12),
                         add,
                       ],
                     ],
                   ),
-                  if (['applications', 'watchlist_items'].contains(widget.kind))
+                  if (widget.kind == 'watchlist_items')
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Padding(
@@ -381,11 +354,9 @@ class _CollectionPageState extends State<CollectionPage> {
                           title: spec.label,
                           filters: _listFilters,
                           fields: advancedFields,
-                          dates: widget.kind == 'applications',
-                          prices: widget.kind == 'watchlist_items',
-                          onChanged: (value) => setState(() {
-                            _listFilters = value;
-                          }),
+                          prices: true,
+                          onChanged: (value) =>
+                              setState(() => _listFilters = value),
                         ),
                       ),
                     ),
@@ -410,15 +381,8 @@ class _CollectionPageState extends State<CollectionPage> {
                                       showCheckmark: false,
                                       label: Text(filter),
                                       selected: filter == selected,
-                                      onSelected: (_) => setState(() {
-                                        _filter = filter;
-                                        if (widget.kind == 'applications') {
-                                          _listFilters = _listFilters.withValue(
-                                            'status',
-                                            filter == '全部' ? '' : filter,
-                                          );
-                                        }
-                                      }),
+                                      onSelected: (_) =>
+                                          setState(() => _filter = filter),
                                     ),
                                   ),
                               ],
@@ -468,30 +432,20 @@ class _CollectionPageState extends State<CollectionPage> {
                         ? SingleChildScrollView(
                             child: AtlasEmptyState(
                               icon: spec.icon,
-                              title:
-                                  _listFilters.isEmpty &&
-                                      _query.isEmpty &&
-                                      selected == '全部' &&
-                                      _taskState == '全部状态'
-                                  ? '从第一条${spec.label}开始'
-                                  : '没有匹配的记录',
-                              description:
-                                  _listFilters.isEmpty &&
-                                      _query.isEmpty &&
-                                      selected == '全部'
-                                  ? '把此刻想做的、想记的，轻轻放在这里。'
-                                  : '换一个关键词，或试试其他分类。',
-                              action:
-                                  !_listFilters.isEmpty ||
-                                      _query.isNotEmpty ||
-                                      selected != '全部' ||
-                                      _taskState != '全部状态'
+                              title: filtersActive
+                                  ? '没有匹配的记录'
+                                  : '从第一条${spec.label}开始',
+                              description: filtersActive
+                                  ? '换一个关键词，或试试其他分类。'
+                                  : '把此刻想做的、想记的，轻轻放在这里。',
+                              action: filtersActive
                                   ? TextButton(
                                       onPressed: () => setState(() {
                                         _filter = '全部';
                                         _listFilters = const ListFilters();
                                         _query = '';
                                         _taskState = '全部状态';
+                                        _followUpsOnly = false;
                                         _search.clear();
                                       }),
                                       child: const Text('清除筛选'),
@@ -524,6 +478,249 @@ class _CollectionPageState extends State<CollectionPage> {
           ),
         );
       },
+    );
+  }
+
+  Widget _searchField(String hint) => TextField(
+    controller: _search,
+    onChanged: (value) => setState(() => _query = value),
+    decoration: InputDecoration(
+      hintText: hint,
+      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+      suffixIcon: _query.isEmpty
+          ? null
+          : IconButton(
+              tooltip: '清空搜索',
+              onPressed: () => setState(() {
+                _query = '';
+                _search.clear();
+              }),
+              icon: const Icon(Icons.close_rounded, size: 18),
+            ),
+    ),
+  );
+
+  Widget _applicationWorkspace(
+    CollectionSpec spec,
+    List<WorkspaceEntity> all,
+    List<WorkspaceEntity> items,
+    List<FilterField> fields,
+    bool filtersActive,
+    DateTime now,
+  ) {
+    final controller = widget.controller;
+    const gap = 10.0;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1380),
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final inset = bounds.maxWidth < 600 ? 20.0 : 24.0;
+            final width = bounds.maxWidth - 2 * inset;
+            final scaled = MediaQuery.textScalerOf(context).scale(14) > 21;
+            final columns = width >= 840 && !scaled ? 2 : 1;
+            final search = _searchField('搜索公司、岗位和备注');
+            final filter = ListFilterButton(
+              title: spec.label,
+              filters: _listFilters,
+              fields: fields,
+              dates: true,
+              onChanged: (value) => setState(() => _listFilters = value),
+            );
+            return RefreshIndicator(
+              onRefresh: controller.refresh,
+              child: CustomScrollView(
+                key: const PageStorageKey('application-records'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(inset, 16, inset, 10),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 12,
+                        children: [
+                          if (!widget.embedded)
+                            AtlasPageHeader(
+                              title: spec.label,
+                              subtitle: '记录投递进展与跟进安排。',
+                            ),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              FilledButton.icon(
+                                onPressed: controller.saving
+                                    ? null
+                                    : () => _create(all),
+                                icon: const Icon(Icons.add_rounded, size: 18),
+                                label: const Text('新增投递'),
+                              ),
+                              if (widget.onBrowseJobs != null)
+                                OutlinedButton.icon(
+                                  onPressed: widget.onBrowseJobs,
+                                  icon: const Icon(
+                                    Icons.travel_explore_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('查看在招岗位'),
+                                ),
+                            ],
+                          ),
+                          ApplicationScopeCards(
+                            records: all,
+                            now: now,
+                            status: _listFilters.value('status'),
+                            followUpsOnly: _followUpsOnly,
+                            onSelect: (status, dueOnly) => setState(() {
+                              _listFilters = _listFilters.withValue(
+                                'status',
+                                status,
+                              );
+                              _followUpsOnly = dueOnly;
+                            }),
+                          ),
+                          if (width >= 320 && !scaled)
+                            Row(
+                              spacing: gap,
+                              children: [
+                                Expanded(child: search),
+                                filter,
+                              ],
+                            )
+                          else ...[
+                            search,
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: filter,
+                            ),
+                          ],
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 10,
+                            children: [
+                              Text(
+                                '共 ${items.length} 条记录',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              if (all.length > 1)
+                                PopupMenuButton<bool>(
+                                  tooltip: '投递记录排序',
+                                  initialValue: _recentApplicationsFirst,
+                                  position: PopupMenuPosition.under,
+                                  onSelected: (value) => setState(
+                                    () => _recentApplicationsFirst = value,
+                                  ),
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(
+                                      value: false,
+                                      child: Text('跟进优先'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: true,
+                                      child: Text('最近更新'),
+                                    ),
+                                  ],
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minHeight: 44,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.sort_rounded,
+                                          size: 18,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          _recentApplicationsFirst
+                                              ? '最近更新'
+                                              : '跟进优先',
+                                        ),
+                                        const Icon(
+                                          Icons.arrow_drop_down_rounded,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (items.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: inset),
+                        child: AtlasEmptyState(
+                          icon: spec.icon,
+                          title: filtersActive ? '没有匹配的记录' : '还没有投递记录',
+                          description: filtersActive
+                              ? '换一个关键词，或调整筛选条件。'
+                              : '新增一条投递，或从在招岗位收藏后开始跟进。',
+                          action: filtersActive
+                              ? TextButton(
+                                  onPressed: () => setState(() {
+                                    _listFilters = const ListFilters();
+                                    _followUpsOnly = false;
+                                    _query = '';
+                                    _search.clear();
+                                  }),
+                                  child: const Text('清除筛选'),
+                                )
+                              : null,
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(inset, 0, inset, 20),
+                      sliver: SliverList.separated(
+                        itemCount: (items.length + columns - 1) ~/ columns,
+                        separatorBuilder: (_, _) => const SizedBox(height: gap),
+                        itemBuilder: (context, index) {
+                          final start = index * columns;
+                          return IntrinsicHeight(
+                            child: Row(
+                              spacing: gap,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final item
+                                    in items.skip(start).take(columns))
+                                  Expanded(
+                                    key: ValueKey(item.id),
+                                    child: ApplicationRecordCard(
+                                      record: item,
+                                      now: now,
+                                      onOpen: () => _open(item),
+                                      onEdit: controller.saving
+                                          ? null
+                                          : () => editEntity(
+                                              context,
+                                              controller,
+                                              spec,
+                                              entity: item,
+                                            ),
+                                    ),
+                                  ),
+                                if (columns == 2 && start == items.length - 1)
+                                  const Expanded(child: SizedBox.shrink()),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 
@@ -603,10 +800,10 @@ class _CollectionPageState extends State<CollectionPage> {
                 width: 39,
                 height: 39,
                 decoration: BoxDecoration(
-                  color: AtlasColors.peach,
+                  color: AtlasColors.accentSoft,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(spec.icon, size: 19, color: AtlasColors.gold),
+                child: Icon(spec.icon, size: 19, color: AtlasColors.accent),
               ),
             const SizedBox(width: 13),
             Expanded(
@@ -656,7 +853,7 @@ class _CollectionPageState extends State<CollectionPage> {
                             color: item.flag('done')
                                 ? AtlasColors.teal
                                 : item.text('priority') == '优先'
-                                ? AtlasColors.gold
+                                ? AtlasColors.accent
                                 : AtlasColors.muted,
                           ),
                           if (item.text('date').isNotEmpty)
@@ -688,7 +885,7 @@ class _CollectionPageState extends State<CollectionPage> {
                         icon: Icons.notifications_none,
                         color: item.flag('done')
                             ? AtlasColors.teal
-                            : AtlasColors.gold,
+                            : AtlasColors.accent,
                       ),
                     ],
                   ],
@@ -742,20 +939,12 @@ class _CollectionPageState extends State<CollectionPage> {
       itemCount: items.length,
       itemBuilder: (_, index) {
         final item = items[index];
-        final tint = note
-            ? [
-                const Color(0xFFFBF0D9),
-                const Color(0xFFF1E9DC),
-                const Color(0xFFEEEDDF),
-              ][index % 3]
-            : AtlasColors.surface;
         final date =
             item.updatedAt ?? DateTime.tryParse(item.text('created_at'));
         return Card(
           margin: EdgeInsets.zero,
-          color: tint,
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
-            borderRadius: BorderRadius.circular(18),
             onTap: () => _open(item),
             child: Padding(
               padding: const EdgeInsets.all(21),
@@ -764,19 +953,10 @@ class _CollectionPageState extends State<CollectionPage> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(9),
-                        decoration: BoxDecoration(
-                          color: note
-                              ? Colors.white.withValues(alpha: .55)
-                              : AtlasColors.peach,
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                        child: Icon(
-                          spec.icon,
-                          size: 18,
-                          color: project ? AtlasColors.gold : AtlasColors.blue,
-                        ),
+                      AtlasIconTile(
+                        spec.icon,
+                        color: project ? AtlasColors.accent : AtlasColors.blue,
+                        size: 36,
                       ),
                       const Spacer(),
                       AtlasBadge(
@@ -792,7 +972,7 @@ class _CollectionPageState extends State<CollectionPage> {
                               ? '待整理'
                               : '知识资料',
                         ),
-                        color: project ? AtlasColors.gold : AtlasColors.blue,
+                        color: project ? AtlasColors.accent : AtlasColors.blue,
                       ),
                     ],
                   ),
@@ -832,7 +1012,7 @@ class _CollectionPageState extends State<CollectionPage> {
                         Text(
                           '${(projectProgress(item, widget.controller.items('tasks')) * 100).round()}%',
                           style: const TextStyle(
-                            color: AtlasColors.gold,
+                            color: AtlasColors.accent,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
@@ -930,6 +1110,18 @@ class EntityDetailPage extends StatelessWidget {
       }
       final item = matches.first;
       final spec = specFor(item.kind);
+      final application = item.kind == 'applications';
+      final jobUrl = application ? applicationLink(item) : null;
+      final resume = application && item.text('resume_version_id').isNotEmpty
+          ? controller
+                .items('resume_versions')
+                .where(
+                  (row) =>
+                      row.id == item.text('resume_version_id') ||
+                      row.legacyKey == item.text('resume_version_id'),
+                )
+                .firstOrNull
+          : null;
       final reference = entityReference(item.id, item.legacyKey);
       final children = controller
           .items(item.kind == 'projects' ? 'tasks' : 'task_subtasks')
@@ -966,8 +1158,12 @@ class EntityDetailPage extends StatelessWidget {
                               onPressed: () => Navigator.pop(context, false),
                               child: const Text('取消'),
                             ),
-                            FilledButton(
+                            TextButton(
                               onPressed: () => Navigator.pop(context, true),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AtlasColors.rose,
+                                backgroundColor: AtlasColors.roseSoft,
+                              ),
                               child: const Text('移入回收站'),
                             ),
                           ],
@@ -1002,6 +1198,57 @@ class EntityDetailPage extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 24),
+                  if (application) ...[
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (applicationStatus(item) == '待投递')
+                          FilledButton.icon(
+                            onPressed: controller.saving
+                                ? null
+                                : () => runAction(
+                                    context,
+                                    () => controller.save(
+                                      item,
+                                      markApplicationSubmitted(
+                                        item,
+                                        DateTime.now(),
+                                      ),
+                                    ),
+                                  ),
+                            icon: const Icon(Icons.check_rounded),
+                            label: const Text('标记已投递'),
+                          ),
+                        OutlinedButton.icon(
+                          onPressed: controller.saving
+                              ? null
+                              : () => editEntity(
+                                  context,
+                                  controller,
+                                  spec,
+                                  entity: item,
+                                ),
+                          icon: const Icon(Icons.edit_calendar_outlined),
+                          label: const Text('更新进展与跟进'),
+                        ),
+                        if (jobUrl != null)
+                          OutlinedButton.icon(
+                            onPressed: () => runAction(context, () async {
+                              if (!await launchUrl(
+                                jobUrl,
+                                mode: LaunchMode.externalApplication,
+                              )) {
+                                throw StateError('无法打开系统浏览器。');
+                              }
+                            }),
+                            icon: const Icon(Icons.open_in_new),
+                            label: const Text('打开岗位原文'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                  ],
                   for (final field in spec.fields.where(
                     (f) => f.key != spec.titleKey,
                   ))
@@ -1021,11 +1268,40 @@ class EntityDetailPage extends StatelessWidget {
                             SelectableText(
                               field.type == FieldType.dateTime
                                   ? displayTimestamp(item.text(field.key))
+                                  : application &&
+                                        field.key == 'resume_version_id'
+                                  ? resume?.text('title') ?? '关联版本不可访问'
                                   : item.text(field.key),
                             ),
                           ],
                         ),
                       ),
+                  if (application && item.list('progress_history').isNotEmpty)
+                    AtlasPanel(
+                      title: '进展历史',
+                      icon: Icons.history_rounded,
+                      child: Column(
+                        children: [
+                          for (final event
+                              in item
+                                  .list('progress_history')
+                                  .whereType<Map>()
+                                  .toList()
+                                  .reversed)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                event['from'] == null
+                                    ? '${event['status']}'
+                                    : '${event['from']} → ${event['status']}',
+                              ),
+                              subtitle: Text(
+                                displayTimestamp('${event['at'] ?? ''}'),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   if (item.kind == 'quick_notes')
                     Wrap(
                       spacing: 12,

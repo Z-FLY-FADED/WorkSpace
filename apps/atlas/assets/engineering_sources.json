@@ -1,0 +1,14 @@
+[
+  {"name":"Nav2","topic":"机器人","type":"release","home":"https://github.com/ros-navigation/navigation2","feed":"https://github.com/ros-navigation/navigation2/releases.atom","description":"ROS 2 移动机器人导航栈，可查看规划、控制、代价地图和行为树的变更。"},
+  {"name":"MoveIt 2","topic":"机器人","type":"release","home":"https://github.com/moveit/moveit2","feed":"https://github.com/moveit/moveit2/releases.atom","description":"机械臂运动规划、碰撞检测、规划场景与轨迹执行。"},
+  {"name":"Isaac Lab","topic":"机器人","type":"release","home":"https://github.com/isaac-sim/IsaacLab","feed":"https://github.com/isaac-sim/IsaacLab/releases.atom","description":"机器人仿真与学习框架，可跟进训练环境、任务和部署接口的更新。"},
+  {"name":"LeRobot","topic":"机器人","type":"release","home":"https://github.com/huggingface/lerobot","feed":"https://github.com/huggingface/lerobot/releases.atom","description":"机器人数据集、模仿学习与策略部署工具，含设备和数据接口实现。"},
+  {"name":"vLLM","topic":"AI","type":"release","home":"https://github.com/vllm-project/vllm","feed":"https://github.com/vllm-project/vllm/releases.atom","description":"大模型推理与服务框架，可跟进硬件适配、调度和模型支持。"},
+  {"name":"open62541","topic":"智能制造","type":"release","home":"https://github.com/open62541/open62541","feed":"https://github.com/open62541/open62541/releases.atom","description":"用 C 实现的 OPC UA 栈，适合了解工业设备数据访问与互操作。"},
+  {"name":"Zephyr","topic":"智能制造","type":"release","home":"https://github.com/zephyrproject-rtos/zephyr","feed":"https://github.com/zephyrproject-rtos/zephyr/releases.atom","description":"嵌入式 RTOS，重点关注驱动、设备树、硬件支持与安全修复。"},
+  {"name":"PyBaMM","topic":"新能源","type":"release","home":"https://github.com/pybamm-team/PyBaMM","feed":"https://github.com/pybamm-team/PyBaMM/releases.atom","description":"电池物理建模和仿真工具，可追踪模型、材料参数与求解器更新。"},
+  {"name":"OpenFAST","topic":"新能源","type":"release","home":"https://github.com/OpenFAST/openfast","feed":"https://github.com/OpenFAST/openfast/releases.atom","description":"风机多物理场仿真，涉及气动、结构、控制和海上载荷耦合。"},
+  {"name":"Open Robotics","topic":"机器人","type":"engineering","home":"https://www.openrobotics.org/blog","feed":"https://www.openrobotics.org/blog?format=rss","description":"ROS、Gazebo 与机器人生态的官方工程动态。"},
+  {"name":"ROS-Industrial","topic":"智能制造","type":"engineering","home":"https://rosindustrial.org/news","feed":"https://rosindustrial.org/news?format=rss","description":"工业机器人集成、制造场景与开源协作项目的官方动态。"},
+  {"name":"Meta Engineering","topic":"AI","type":"engineering","home":"https://engineering.fb.com/","feed":"https://engineering.fb.com/feed/","description":"工程团队发布的 AI 基础设施与生产系统实践。","keywords":["ai","inference","machine learning","pytorch","gpu","model","training"]}
+]

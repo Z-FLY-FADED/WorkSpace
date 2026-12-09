@@ -17,12 +17,24 @@ class AssetCatalog {
     final guides = {
       for (final guide in pack['guides'] as List) guide['key']: guide,
     };
+    final baseArticles = (catalog['knowledge'] as List).cast<Map>();
+    final baseKeys = baseArticles.map((item) => item['stable_key']).toSet();
     catalog['knowledge'] = [
-      for (final item in catalog['knowledge'] as List)
+      for (final item in baseArticles)
         {
-          ...Map<String, dynamic>.from(item as Map),
+          ...Map<String, dynamic>.from(item),
           'knowhow': guides[item['stable_key']],
         },
+      for (final guide in guides.values)
+        if (guide['entry'] case final Map<String, dynamic> entry
+            when !baseKeys.contains(guide['key']))
+          {
+            ...entry,
+            'stable_key': guide['key'],
+            'summary': guide['purpose'],
+            'source_type': '内置资料',
+            'knowhow': guide,
+          },
     ];
     catalog['knowhow_note'] = pack['editorialNote'];
     return _cached = catalog;

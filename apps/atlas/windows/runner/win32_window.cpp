@@ -303,10 +303,10 @@ void Win32Window::UpdateTheme(HWND const window) {
   const BOOL dark_mode = FALSE;
   DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
                         &dark_mode, sizeof(dark_mode));
-  const COLORREF border = RGB(230, 221, 208);
+  const COLORREF border = RGB(223, 230, 240);
   // Newer attributes are ignored by older Windows versions.
   DwmSetWindowAttribute(window, 34 /* DWMWA_BORDER_COLOR */, &border, sizeof(border));
-  const COLORREF caption = RGB(240, 234, 224);
+  const COLORREF caption = RGB(247, 249, 253);
   DwmSetWindowAttribute(window, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof(caption));
   const int corners = 2;  // DWMWCP_ROUND
   DwmSetWindowAttribute(window, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */,

@@ -5,6 +5,15 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/atlas_theme.dart';
 import '../planning/planning.dart';
 
+String? knowhowFigureAsset(Map<String, dynamic> guide) {
+  final key = RegExp(r'^builtin:(\d{1,2})$').firstMatch('${guide['key']}');
+  if (key == null) return null;
+  final asset = 'knowhow-${key[1]!.padLeft(2, '0')}.webp';
+  return jsonObject(guide['figure'])['asset'] == asset
+      ? 'assets/images/$asset'
+      : null;
+}
+
 bool validKnowhowGuide(Map<String, dynamic> guide) {
   if (guide['title'] is! String ||
       guide['purpose'] is! String ||
@@ -44,9 +53,62 @@ class _KnowhowViewState extends State<KnowhowView> {
     final steps = (guide['steps'] as List).map(jsonObject).toList();
     final selected = steps[_step.clamp(0, steps.length - 1)];
     final example = jsonObject(guide['example']);
+    final figure = jsonObject(guide['figure']);
+    final asset = knowhowFigureAsset(guide);
+    final principles =
+        (guide['principles'] is List ? guide['principles'] as List : const [])
+            .whereType<Map>()
+            .map(jsonObject)
+            .where((item) => item['title'] is String && item['body'] is String)
+            .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (asset != null) ...[
+          _section(context, '看图理解', Icons.image_outlined, [
+            _PrincipleFigure(
+              asset: asset,
+              title: figure['title']?.toString() ?? '原理图',
+              caption: figure['caption']?.toString() ?? '',
+            ),
+          ]),
+          const SizedBox(height: 20),
+        ],
+        if (principles.isNotEmpty) ...[
+          _section(context, '原理详解', Icons.lightbulb_outline_rounded, [
+            for (final (index, principle) in principles.indexed) ...[
+              if (index > 0) ...[
+                const SizedBox(height: 18),
+                const Divider(),
+                const SizedBox(height: 18),
+              ],
+              Text(
+                '${index + 1}. ${principle['title']}',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              SelectableText(
+                principle['body'].toString(),
+                style: const TextStyle(height: 1.85),
+              ),
+              if (principle['formula'] case final String formula) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AtlasColors.tealSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: SelectableText(
+                    formula,
+                    style: const TextStyle(height: 1.65),
+                  ),
+                ),
+              ],
+            ],
+          ]),
+          const SizedBox(height: 20),
+        ],
         _section(context, '动手前', Icons.checklist_rounded, [
           for (final item in guide['preflight'] as List)
             _bullet(item.toString()),
@@ -61,16 +123,21 @@ class _KnowhowViewState extends State<KnowhowView> {
           ),
         ]),
         const SizedBox(height: 20),
-        _section(context, '看图理解', Icons.account_tree_outlined, [
-          KnowhowDiagram(
-            nodes: (guide['nodes'] as List).map(jsonObject).toList(),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            guide['mapCaption'].toString(),
-            style: const TextStyle(height: 1.8, color: AtlasColors.muted),
-          ),
-        ]),
+        _section(
+          context,
+          asset == null ? '看图理解' : '实操流程',
+          Icons.account_tree_outlined,
+          [
+            KnowhowDiagram(
+              nodes: (guide['nodes'] as List).map(jsonObject).toList(),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              guide['mapCaption'].toString(),
+              style: const TextStyle(height: 1.8, color: AtlasColors.muted),
+            ),
+          ],
+        ),
         const SizedBox(height: 24),
         Text('按步骤动手', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 14),
@@ -93,11 +160,11 @@ class _KnowhowViewState extends State<KnowhowView> {
                         style: OutlinedButton.styleFrom(
                           alignment: Alignment.centerLeft,
                           backgroundColor: _step == index
-                              ? AtlasColors.peach
+                              ? AtlasColors.accentSoft
                               : AtlasColors.surface,
                           side: BorderSide(
                             color: _step == index
-                                ? AtlasColors.gold
+                                ? AtlasColors.accent
                                 : AtlasColors.border,
                           ),
                           padding: const EdgeInsets.all(14),
@@ -109,7 +176,7 @@ class _KnowhowViewState extends State<KnowhowView> {
                               (index + 1).toString().padLeft(2, '0'),
                               style: const TextStyle(
                                 fontSize: 12,
-                                color: AtlasColors.gold,
+                                color: AtlasColors.accent,
                               ),
                             ),
                             const SizedBox(height: 6),
@@ -138,7 +205,7 @@ class _KnowhowViewState extends State<KnowhowView> {
                   '${_step + 1} / ${steps.length} · ${selected['title']}',
                   style: Theme.of(
                     context,
-                  ).textTheme.titleMedium?.copyWith(color: AtlasColors.gold),
+                  ).textTheme.titleMedium?.copyWith(color: AtlasColors.accent),
                 ),
                 const SizedBox(height: 13),
                 SelectableText(
@@ -241,7 +308,7 @@ class _KnowhowViewState extends State<KnowhowView> {
               childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               leading: const Icon(
                 Icons.troubleshoot_rounded,
-                color: AtlasColors.gold,
+                color: AtlasColors.accent,
               ),
               title: Text(
                 item['symptom'].toString(),
@@ -392,7 +459,7 @@ class _KnowhowViewState extends State<KnowhowView> {
         children: [
           Row(
             children: [
-              Icon(icon, size: 21, color: AtlasColors.gold),
+              Icon(icon, size: 21, color: AtlasColors.accent),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -410,6 +477,57 @@ class _KnowhowViewState extends State<KnowhowView> {
   );
 }
 
+class _PrincipleFigure extends StatelessWidget {
+  const _PrincipleFigure({
+    required this.asset,
+    required this.title,
+    required this.caption,
+  });
+
+  final String asset, title, caption;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: AspectRatio(
+          aspectRatio: 1280 / 620,
+          child: Image.asset(
+            asset,
+            semanticLabel: '$title。$caption',
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => const Text('无法读取本地原理图'),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Text(caption, style: Theme.of(context).textTheme.bodySmall),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          icon: const Icon(Icons.zoom_in_outlined, size: 20),
+          label: const Text('放大原理图'),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => Scaffold(
+                appBar: AppBar(title: Text(title)),
+                body: InteractiveViewer(
+                  maxScale: 5,
+                  child: Center(
+                    child: Image.asset(asset, semanticLabel: '$title。$caption'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
 class KnowhowDiagram extends StatelessWidget {
   const KnowhowDiagram({super.key, required this.nodes});
   final List<Map<String, dynamic>> nodes;
@@ -424,7 +542,7 @@ class KnowhowDiagram extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 92),
         padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
-          color: index.isEven ? AtlasColors.peach : AtlasColors.sage,
+          color: index.isEven ? AtlasColors.accentSoft : AtlasColors.tealSoft,
           borderRadius: BorderRadius.circular(13),
         ),
         child: Column(
@@ -458,7 +576,7 @@ class KnowhowDiagram extends StatelessWidget {
                   child: Icon(
                     Icons.arrow_forward_rounded,
                     size: 20,
-                    color: AtlasColors.gold,
+                    color: AtlasColors.accent,
                   ),
                 ),
             ],
@@ -475,7 +593,7 @@ class KnowhowDiagram extends StatelessWidget {
                 child: Icon(
                   Icons.arrow_downward_rounded,
                   size: 20,
-                  color: AtlasColors.gold,
+                  color: AtlasColors.accent,
                 ),
               ),
           ],
@@ -576,14 +694,14 @@ class _TrajectoryPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = AtlasColors.gold
+        ..color = AtlasColors.accent
         ..strokeWidth = 3
         ..style = PaintingStyle.stroke,
     );
     canvas.drawCircle(
       Offset(plot.left + duration / 6 * plot.width, plot.top),
       4,
-      Paint()..color = AtlasColors.gold,
+      Paint()..color = AtlasColors.accent,
     );
   }
 

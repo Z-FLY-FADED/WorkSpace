@@ -120,6 +120,38 @@ class FakeRepository implements WorkspaceRepository {
 }
 
 void main() {
+  test(
+    'A task focus session keeps its identity and duration across retries',
+    () async {
+      final repository = FakeRepository();
+      final controller = WorkspaceController(repository);
+      addTearDown(controller.dispose);
+      await controller.refresh();
+      controller.startFocus(
+        task: const WorkspaceEntity(
+          id: 'task',
+          legacyKey: 'legacy-task',
+          kind: 'tasks',
+          payload: {'title': '整理工作台'},
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      repository.failure = StateError('offline');
+      await expectLater(controller.finishFocus(), throwsStateError);
+      expect(controller.isFocusing, isTrue);
+      final duration = controller.focusSeconds;
+      expect(duration, greaterThan(0));
+      repository.failure = null;
+      await controller.finishFocus();
+      final saved = repository.rows.single;
+      expect(saved.kind, 'focus_sessions');
+      expect(saved.text('task_id'), 'legacy-task');
+      expect(saved.text('task_title'), '整理工作台');
+      expect(saved.number('seconds'), duration);
+      expect(controller.isFocusing, isFalse);
+    },
+  );
+
   test('Failed writes do not pretend to save locally', () async {
     final repo = FakeRepository();
     final c = WorkspaceController(repo);

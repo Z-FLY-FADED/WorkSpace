@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import '../../shared/error_message.dart';
+import 'catalog.dart';
 import 'entity.dart';
 import 'workspace_repository.dart';
 
@@ -20,30 +21,63 @@ class WorkspaceController extends ChangeNotifier {
   Timer? _debounce;
   Timer? _focusTicker;
   DateTime? _focusStarted;
+  final _focusElapsed = ValueNotifier(0);
+  ValueListenable<int> get focusElapsed => _focusElapsed;
+  WorkspaceEntity? _focusTask;
+  WorkspaceEntity? _pendingFocus;
+  String? get focusTaskTitle => _focusTask?.text('title');
   bool get isFocusing => _focusStarted != null;
-  int get focusSeconds => _focusStarted == null
+  int get focusSeconds => _pendingFocus?.number('seconds') ?? _elapsedSeconds;
+  int get _elapsedSeconds => _focusStarted == null
       ? 0
       : DateTime.now().difference(_focusStarted!).inSeconds.clamp(0, 8640000);
-  void startFocus() {
+  void startFocus({WorkspaceEntity? task}) {
     if (_disposed || isFocusing) return;
+    _focusTask = task;
     _focusStarted = DateTime.now();
     _focusTicker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!_disposed) notifyListeners();
+      _focusElapsed.value = focusSeconds;
     });
     notifyListeners();
   }
 
   Future<void> finishFocus() async {
     if (!isFocusing || focusSeconds < 1) return;
-    final seconds = focusSeconds;
-    await save(create('focus_sessions'), {
-      'seconds': seconds,
-      'task_title': '专注时刻',
-      'completed_at': DateTime.now().toUtc().toIso8601String(),
-    });
+    if (saving) throw StateError('正在保存，请稍候。');
+    final task = _focusTask;
+    final session = _pendingFocus ??= WorkspaceEntity(
+      id: const Uuid().v4(),
+      kind: 'focus_sessions',
+      payload: {
+        'seconds': focusSeconds,
+        if (task != null) 'task_id': entityReference(task.id, task.legacyKey),
+        'task_title': task?.text('title') ?? '专注时刻',
+        'completed_at': DateTime.now().toUtc().toIso8601String(),
+      },
+    );
+    _focusElapsed.value = focusSeconds;
+    bool confirmed() => _entities.any(
+      (row) =>
+          row.id == session.id &&
+          row.kind == session.kind &&
+          row.deletedAt == null &&
+          jsonEquivalent(row.payload, session.payload),
+    );
+    if (!confirmed()) {
+      try {
+        await save(session, session.payload);
+      } catch (_) {
+        await refresh();
+        if (!confirmed()) rethrow;
+      }
+    }
+    if (_disposed) return;
     _focusStarted = null;
+    _focusTask = null;
+    _pendingFocus = null;
     _focusTicker?.cancel();
-    if (!_disposed) notifyListeners();
+    _focusElapsed.value = 0;
+    notifyListeners();
   }
 
   bool _disposed = false;
@@ -206,6 +240,7 @@ class WorkspaceController extends ChangeNotifier {
     _timer?.cancel();
     _debounce?.cancel();
     _focusTicker?.cancel();
+    _focusElapsed.dispose();
     unawaited(_subscription?.cancel());
     unawaited(repository.dispose());
     _entities = [];

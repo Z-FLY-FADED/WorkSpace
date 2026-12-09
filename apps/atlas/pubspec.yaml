@@ -18,6 +18,7 @@ dependencies:
   crypto: ^3.0.6
   url_launcher: ^6.3.2
   http: ^1.5.0
+  html: ^0.15.6
   xml: ^6.6.1
   fsrs: ^2.0.1
   pointycastle: ^4.0.0
@@ -31,5 +32,9 @@ flutter:
   assets:
     - assets/catalog.json
     - assets/knowhow.json
+    - assets/engineering_sources.json
+    - assets/engineering_snapshot.json
+    - assets/career_live_snapshot.json
+    - assets/career_universities.json
     - assets/images/
     - assets/branding/

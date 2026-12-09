@@ -1,14 +1,15 @@
 import '../../shared/models/list_filters.dart';
 import '../planning/planning.dart';
 import '../workspace/entity.dart';
+import 'career_tracking.dart';
 
 bool matchesApplication(WorkspaceEntity item, ListFilters filters) {
-  if (![
-    'status',
-    'company',
-    'role',
-    'channel',
-  ].every((key) => filterEquals(filters, key, item.text(key)))) {
+  if (!filterEquals(filters, 'status', applicationStatus(item)) ||
+      ![
+        'company',
+        'role',
+        'channel',
+      ].every((key) => filterEquals(filters, key, item.text(key)))) {
     return false;
   }
   if (filters.fromDay.isEmpty && filters.toDay.isEmpty) return true;

@@ -7,12 +7,12 @@
 #include "resource.h"
 
 namespace {
-constexpr COLORREF kBackground = RGB(240, 234, 224);
-constexpr COLORREF kBorder = RGB(230, 221, 208);
-constexpr COLORREF kInk = RGB(62, 53, 47);
-constexpr COLORREF kMuted = RGB(115, 100, 88);
-constexpr COLORREF kTerracotta = RGB(153, 84, 56);
-constexpr COLORREF kCream = RGB(255, 244, 230);
+constexpr COLORREF kBackground = RGB(247, 249, 253);
+constexpr COLORREF kBorder = RGB(223, 230, 240);
+constexpr COLORREF kInk = RGB(24, 36, 55);
+constexpr COLORREF kMuted = RGB(83, 97, 120);
+constexpr COLORREF kClose = RGB(164, 57, 76);
+constexpr COLORREF kWhite = RGB(255, 255, 255);
 constexpr UINT kButtonId = 0xA710;
 constexpr int kHitTests[] = {HTMINBUTTON, HTMAXBUTTON, HTCLOSE};
 constexpr const wchar_t* kLabels[] = {
@@ -54,7 +54,8 @@ bool AtlasTitleBar::Create(HWND window) {
     if (!buttons_[i]) return false;
     SetWindowSubclass(buttons_[i], ButtonProc, 1, 0);
     if (tooltip_) {
-      TOOLINFOW tool{sizeof(tool)};
+      TOOLINFOW tool{};
+      tool.cbSize = sizeof(tool);
       tool.hwnd = window_;
       tool.uId = kButtonId + i;
       tool.lpszText = const_cast<wchar_t*>(kLabels[i]);
@@ -84,7 +85,8 @@ void AtlasTitleBar::Layout() {
         ? L"\u8fd8\u539f" : kLabels[i];
     SetWindowTextW(buttons_[i], label);
     if (tooltip_) {
-      TOOLINFOW tool{sizeof(tool)};
+      TOOLINFOW tool{};
+      tool.cbSize = sizeof(tool);
       tool.hwnd = window_;
       tool.uId = kButtonId + i;
       tool.rect = rect;
@@ -179,16 +181,17 @@ void AtlasTitleBar::PaintButton(const DRAWITEMSTRUCT& item) {
   HBRUSH background = CreateSolidBrush(kBackground);
   FillRect(item.hDC, &item.rcItem, background);
   DeleteObject(background);
-  const bool close_emphasis = index == 2 && (hovered || pressed);
-  const COLORREF fill = index == 2
-      ? (close_emphasis ? (pressed ? RGB(125, 66, 43) : kTerracotta)
-                        : RGB(235, 218, 205))
-      : (pressed ? RGB(219, 207, 190) : RGB(230, 220, 204));
-  if (hovered || pressed || index == 2) {
-    FillRounded(item.hDC, item.rcItem, Scale(9), fill);
+  const bool close_emphasis = index == 2 && hovered;
+  const COLORREF fill = close_emphasis
+      ? (pressed ? RGB(134, 40, 59) : kClose)
+      : (pressed ? RGB(214, 226, 249) : RGB(230, 238, 254));
+  if (hovered) {
+    RECT feedback = item.rcItem;
+    if (pressed) InflateRect(&feedback, -Scale(1), -Scale(1));
+    FillRounded(item.hDC, feedback, Scale(12), fill);
   }
   HPEN pen = CreatePen(PS_SOLID, std::max(1, Scale(1)),
-                       close_emphasis ? kCream : kMuted);
+                       close_emphasis ? kWhite : kMuted);
   HGDIOBJ old_pen = SelectObject(item.hDC, pen);
   HGDIOBJ old_brush = SelectObject(item.hDC, GetStockObject(NULL_BRUSH));
   const int cx = (item.rcItem.right + item.rcItem.left) / 2;

@@ -52,8 +52,8 @@ class _LoginPageState extends State<LoginPage> {
       decoration: const BoxDecoration(
         gradient: RadialGradient(
           center: Alignment(-.8, -.6),
-          radius: 1.5,
-          colors: [Color(0xFFF1E4D1), AtlasColors.background],
+          radius: 1.25,
+          colors: [AtlasColors.accentSoft, AtlasColors.background],
         ),
       ),
       child: SafeArea(
@@ -76,7 +76,7 @@ class _LoginPageState extends State<LoginPage> {
                         ? Row(
                             children: [
                               const Expanded(child: _WelcomeStory()),
-                              const SizedBox(width: 72),
+                              const SizedBox(width: 32),
                               SizedBox(width: 424, child: _formCard(context)),
                             ],
                           )
@@ -89,16 +89,6 @@ class _LoginPageState extends State<LoginPage> {
                                   child: AtlasBrand(),
                                 ),
                                 _formCard(context),
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 26),
-                                  child: Text(
-                                    '专注当下，让成长有迹可循。',
-                                    style: TextStyle(
-                                      color: AtlasColors.muted,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
                               ],
                             ),
                           ),
@@ -112,156 +102,167 @@ class _LoginPageState extends State<LoginPage> {
     ),
   );
 
-  Widget _formCard(BuildContext context) => Card(
-    margin: EdgeInsets.zero,
-    child: Padding(
-      padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 500 ? 24 : 32),
-      child: AutofillGroup(
-        child: Form(
-          key: _form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                _registering ? '开启新的旅程' : '继续你的进展',
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: AtlasColors.gold,
-                  letterSpacing: 2,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                _registering ? '创建你的账号' : '欢迎回来',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                '在电脑和手机上，接续同一份工作。',
-                style: TextStyle(color: AtlasColors.muted, fontSize: 13),
-              ),
-              const SizedBox(height: 28),
-              SegmentedButton<bool>(
-                showSelectedIcon: false,
-                style: SegmentedButton.styleFrom(
-                  minimumSize: const Size(0, 46),
-                ),
-                segments: const [
-                  ButtonSegment(value: false, label: Text('登录')),
-                  ButtonSegment(value: true, label: Text('注册')),
-                ],
-                selected: {_registering},
-                onSelectionChanged: _busy
-                    ? null
-                    : (selection) => setState(() {
-                        _registering = selection.first;
-                        _error = null;
-                      }),
-              ),
-              const SizedBox(height: 26),
-              TextFormField(
-                controller: _username,
-                enabled: !_busy,
-                autofillHints: const [AutofillHints.username],
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: '用户名',
-                  hintText: '中文、字母、数字或下划线',
-                  prefixIcon: Icon(Icons.person_outline),
-                ),
-                validator: (v) => !_registering && (v ?? '').contains('@')
-                    ? null
-                    : AuthService.usernameError(v ?? ''),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _password,
-                enabled: !_busy,
-                autofillHints: [
-                  _registering
-                      ? AutofillHints.newPassword
-                      : AutofillHints.password,
-                ],
-                obscureText: _obscure,
-                onFieldSubmitted: (_) => _submit(),
-                decoration: InputDecoration(
-                  labelText: '密码',
-                  hintText: _registering ? '至少8个字符' : null,
-                  prefixIcon: const Icon(Icons.lock_outline),
-                  suffixIcon: IconButton(
-                    tooltip: _obscure ? '显示密码' : '隐藏密码',
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                    icon: Icon(
-                      _obscure
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                    ),
+  Widget _formCard(BuildContext context) => AtlasEntrance(
+    child: Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: EdgeInsets.all(
+          MediaQuery.sizeOf(context).width < 500 ? 24 : 32,
+        ),
+        child: AutofillGroup(
+          child: Form(
+            key: _form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    _registering ? '创建账号' : '登录工作台',
+                    style: Theme.of(context).textTheme.headlineMedium,
                   ),
                 ),
-                validator: (v) => _registering
-                    ? AuthService.passwordError(v ?? '')
-                    : (v ?? '').isEmpty
-                    ? '请输入密码'
-                    : null,
-              ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.error.withValues(alpha: .08),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                        fontSize: 13,
+                const SizedBox(height: 8),
+                Text(
+                  _registering ? '设置用户名和密码。' : '使用你的 WorkSpace 账号继续。',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 28),
+                SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  style: SegmentedButton.styleFrom(
+                    minimumSize: const Size(0, 46),
+                  ),
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('登录')),
+                    ButtonSegment(value: true, label: Text('注册')),
+                  ],
+                  selected: {_registering},
+                  onSelectionChanged: _busy
+                      ? null
+                      : (selection) => setState(() {
+                          _registering = selection.first;
+                          _error = null;
+                        }),
+                ),
+                const SizedBox(height: 26),
+                TextFormField(
+                  controller: _username,
+                  enabled: !_busy,
+                  autofillHints: const [AutofillHints.username],
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: '用户名',
+                    hintText: '中文、字母、数字或下划线',
+                    prefixIcon: Icon(Icons.person_outline),
+                  ),
+                  validator: (v) => !_registering && (v ?? '').contains('@')
+                      ? null
+                      : AuthService.usernameError(v ?? ''),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _password,
+                  enabled: !_busy,
+                  autofillHints: [
+                    _registering
+                        ? AutofillHints.newPassword
+                        : AutofillHints.password,
+                  ],
+                  obscureText: _obscure,
+                  onFieldSubmitted: (_) => _submit(),
+                  decoration: InputDecoration(
+                    labelText: '密码',
+                    hintText: _registering ? '至少8个字符' : null,
+                    prefixIcon: const Icon(Icons.lock_outline),
+                    suffixIcon: IconButton(
+                      tooltip: _obscure ? '显示密码' : '隐藏密码',
+                      onPressed: () => setState(() => _obscure = !_obscure),
+                      icon: Icon(
+                        _obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
                       ),
                     ),
                   ),
+                  validator: (v) => _registering
+                      ? AuthService.passwordError(v ?? '')
+                      : (v ?? '').isEmpty
+                      ? '请输入密码'
+                      : null,
                 ),
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: _busy ? null : _submit,
-                child: _busy
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(_registering ? '注册并进入工作台' : '登录'),
-                          const SizedBox(width: 12),
-                          const Icon(Icons.arrow_forward_rounded, size: 18),
-                        ],
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.error.withValues(alpha: .08),
+                        borderRadius: BorderRadius.circular(10),
                       ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                _registering ? '只需用户名和密码。请记住这两个信息。' : '同一用户名可在电脑和手机登录，数据按账号隔离。',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => Scaffold(
-                            appBar: AppBar(title: const Text('WorkSpace')),
-                            body: const AppUpdatePage(),
-                          ),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                          fontSize: 13,
                         ),
                       ),
-                child: const Text('关于与更新'),
-              ),
-            ],
+                    ),
+                  ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: _busy ? null : _submit,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (_busy) ...[
+                        const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 9),
+                      ],
+                      Flexible(
+                        child: Text(
+                          _busy
+                              ? (_registering ? '正在创建账号…' : '登录中…')
+                              : (_registering ? '注册并进入工作台' : '登录'),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      if (!_busy) ...[
+                        const SizedBox(width: 9),
+                        const Icon(Icons.arrow_forward_rounded, size: 18),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  _registering
+                      ? '只需用户名和密码。请记住这两个信息。'
+                      : '同一用户名可在电脑和手机登录，数据按账号隔离。',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => Scaffold(
+                              appBar: AppBar(title: const Text('WorkSpace')),
+                              body: const AppUpdatePage(),
+                            ),
+                          ),
+                        ),
+                  child: const Text('关于与更新'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -271,73 +272,83 @@ class _LoginPageState extends State<LoginPage> {
 
 class _WelcomeStory extends StatelessWidget {
   const _WelcomeStory();
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      const AtlasBrand(),
-      const SizedBox(height: 38),
-      const Text(
-        '让生活有一点秩序，\n也让想法有处安放。',
-        style: TextStyle(
-          fontSize: 38,
-          height: 1.5,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -.8,
-          color: AtlasColors.text,
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AtlasColors.surface, Color(0xFFE4EEFD)],
         ),
+        border: Border.all(color: AtlasColors.border),
+        borderRadius: BorderRadius.circular(AtlasStyle.dialogRadius),
+        boxShadow: AtlasStyle.chromeShadow,
       ),
-      const SizedBox(height: 18),
-      const Text(
-        '在计划、记录和学习之间，\n找到自己的节奏。',
-        style: TextStyle(fontSize: 14, color: AtlasColors.muted, height: 1.9),
-      ),
-      const SizedBox(height: 12),
-      const Align(
-        alignment: Alignment.center,
-        child: SizedBox(width: 330, height: 210, child: AtlasPaperArt()),
-      ),
-      const SizedBox(height: 12),
-      const Divider(),
-      const SizedBox(height: 22),
-      Row(
-        children: [
-          for (final item in [
-            (Icons.check_circle_outline, '有序计划', AtlasColors.gold),
-            (Icons.auto_stories_outlined, '自在学习', AtlasColors.blue),
-            (Icons.spa_outlined, '慢慢成长', AtlasColors.teal),
-          ])
-            Expanded(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(item.$1, color: item.$3, size: 18),
-                  const SizedBox(width: 7),
-                  Flexible(
-                    child: Text(
-                      item.$2,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AtlasColors.muted,
-                      ),
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const AtlasBrand(),
+            const SizedBox(height: 36),
+            Text('安排工作与学习', style: text.headlineLarge),
+            const SizedBox(height: 8),
+            Text(
+              '在 Windows 和 Android 上接续同一份进度。',
+              style: text.bodyMedium?.copyWith(color: AtlasColors.muted),
+            ),
+            const SizedBox(height: 26),
+            for (final (icon, title, subtitle, color) in [
+              (
+                Icons.check_circle_outline,
+                '个人任务',
+                '安排日程，记录专注时间',
+                AtlasColors.accent,
+              ),
+              (
+                Icons.auto_stories_outlined,
+                '知识库',
+                '整理笔记和参考资料',
+                AtlasColors.blue,
+              ),
+              (Icons.translate_rounded, '语言学习', '练习表达与词汇复习', AtlasColors.teal),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AtlasColors.surface.withValues(alpha: .78),
+                    borderRadius: BorderRadius.circular(
+                      AtlasStyle.controlRadius,
+                    ),
+                    border: Border.all(color: AtlasColors.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Row(
+                      children: [
+                        AtlasIconTile(icon, color: color, size: 38),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(title, style: text.titleMedium),
+                              Text(subtitle, style: text.bodySmall),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
-      const SizedBox(height: 28),
-      const Row(
-        children: [
-          Icon(Icons.devices_outlined, size: 16, color: AtlasColors.muted),
-          SizedBox(width: 9),
-          Text(
-            'Windows 与 Android，接续同一份日常。',
-            style: TextStyle(fontSize: 11, color: AtlasColors.muted),
-          ),
-        ],
-      ),
-    ],
-  );
+    );
+  }
 }

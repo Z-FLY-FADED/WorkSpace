@@ -100,28 +100,21 @@ void main() {
   setUpAll(() => AssetCatalog.load());
 
   test(
-    'Know-how covers all 17 books with useful offline content and source links',
+    'Every Know-how guide has four actionable steps for offline reading',
     () async {
       final catalog = await AssetCatalog.load();
       final books = catalog['knowledge'] as List;
-      expect(books, hasLength(17));
-      final keys = <String>{};
-      var steps = 0;
+      expect(books, isNotEmpty);
       for (final book in books) {
         final guide = Map<String, dynamic>.from(book['knowhow'] as Map);
         expect(validKnowhowGuide(guide), true);
-        expect(keys.add(guide['key'] as String), true);
-        expect(guide['key'], book['stable_key']);
-        for (final step in guide['steps'] as List) {
+        final steps = guide['steps'] as List;
+        expect(steps, hasLength(4));
+        for (final step in steps) {
           expect((step['action'] as String).length, greaterThan(25));
           expect((step['check'] as String).length, greaterThan(10));
         }
-        for (final source in guide['references'] as List) {
-          expect(Uri.parse(source['url'] as String).scheme, 'https');
-        }
-        steps += (guide['steps'] as List).length;
       }
-      expect(steps, 68);
     },
   );
 

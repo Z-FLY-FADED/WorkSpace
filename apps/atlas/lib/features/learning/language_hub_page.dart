@@ -30,7 +30,7 @@ class LanguageHubPage extends StatelessWidget {
           const SizedBox(height: 24),
           Card(
             margin: EdgeInsets.zero,
-            color: AtlasColors.sage,
+            color: AtlasColors.tealSoft,
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Wrap(
@@ -120,15 +120,15 @@ class LanguageHubPage extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: language.$1 == 'en'
-                        ? AtlasColors.peach
-                        : AtlasColors.sage,
+                        ? AtlasColors.accentSoft
+                        : AtlasColors.tealSoft,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Text(
                     language.$2,
                     style: const TextStyle(
                       fontSize: 24,
-                      color: AtlasColors.gold,
+                      color: AtlasColors.accent,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

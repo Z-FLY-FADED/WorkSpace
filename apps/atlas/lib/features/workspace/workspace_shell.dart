@@ -12,6 +12,8 @@ import '../industry/industry_page.dart';
 import '../ai/ai_page.dart';
 import '../knowledge/knowledge_page.dart';
 import '../career/career_page.dart';
+import '../career/career_snapshot_controller.dart';
+import '../market/market_breadth_controller.dart';
 import '../market/market_page.dart';
 import '../updates/update_page.dart';
 import '../updates/update_backup.dart';
@@ -34,6 +36,8 @@ class _WorkspaceShellState extends State<WorkspaceShell>
     with WidgetsBindingObserver {
   late final WorkspaceController _controller;
   late final UpdateProtection _updateProtection;
+  late final CareerSnapshotController _careerSnapshots;
+  late final MarketBreadthController _marketBreadth;
   String _page = 'home';
   @override
   void initState() {
@@ -48,12 +52,17 @@ class _WorkspaceShellState extends State<WorkspaceShell>
         scope: '${Uri.parse(AppConfig.environment.url).host}|${widget.userId}',
       ),
     );
+    _careerSnapshots = CareerSnapshotController(workspace: _controller);
+    _marketBreadth = MarketBreadthController(workspace: _controller);
+    unawaited(_careerSnapshots.load());
     unawaited(_controller.start());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _careerSnapshots.dispose();
+    _marketBreadth.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -122,8 +131,15 @@ class _WorkspaceShellState extends State<WorkspaceShell>
     'research' => ResearchPage(controller: _controller),
     'industry_articles' => IndustryPage(controller: _controller),
     'ai' => AIPage(controller: _controller, client: widget.client),
-    'applications' => CareerPage(controller: _controller),
-    'watchlist_items' => MarketPage(controller: _controller),
+    'applications' => CareerPage(
+      controller: _controller,
+      snapshots: _careerSnapshots,
+    ),
+    'watchlist_items' => ListenableBuilder(
+      listenable: _marketBreadth,
+      builder: (context, _) =>
+          MarketPage(controller: _controller, mainlandBreadth: _marketBreadth),
+    ),
     _ => CollectionPage(
       key: ValueKey(_page),
       controller: _controller,

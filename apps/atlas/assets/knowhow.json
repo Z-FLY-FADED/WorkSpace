@@ -1,11 +1,12 @@
 {
-  "version": 1,
-  "editorialNote": "WorkSpace 原创实操整理。流程图为教学示意；算例为按所列条件计算的示例，不是实测记录。参考链接用于追溯原理与接口，具体设备参数以其手册为准。",
+  "version": 3,
+  "editorialNote": "WorkSpace 工程实操指南。图解用于说明原理，算例按所列假设计算。设备参数和验收限值以相应手册和项目要求为准。",
   "guides": [
     {
       "key": "builtin:1",
       "title": "让机械臂平稳走完一段轨迹",
       "purpose": "从起终点生成可复核的关节轨迹，发现超速、跳变和不可执行的路径。",
+      "related": ["builtin:6", "builtin:18", "builtin:21"],
       "preflight": [
         "记录关节起终点、单位和各轴速度/加速度限制。",
         "准备离线运动学模型、碰撞模型及控制周期。"
@@ -55,8 +56,8 @@
       "example": {
         "title": "90° 点到点运动该给多少时间？",
         "given": "q0=0，qf=π/2 rad，T=2 s；两端速度、加速度为零。",
-        "body": "τ=t/T\nq(t)=(π/2)·(10τ³−15τ⁴+6τ⁵)\n峰值速度=1.875·|qf−q0|/T",
-        "result": "峰值约 1.473 rad/s（84.4°/s）。若限速为 1 rad/s，仅由速度约束得 T≥2.946 s；还要分别校核加速度、jerk 和力矩。",
+        "body": "τ=t/T\nq(t)=(π/2)·(10τ³−15τ⁴+6τ⁵)\n峰值速度=1.875·|qf−q0|/T≈1.473 rad/s\n峰值加速度≈2.267 rad/s²，峰值 jerk≈11.781 rad/s³",
+        "result": "速度限值为 1 rad/s 时，理论最短时长约 2.94524 s，可向上取 2.946 s。再按控制周期向上取整，并复核加速度、jerk、力矩与碰撞约束。",
         "plot": "trajectory"
       },
       "problems": [
@@ -81,12 +82,35 @@
           "title": "Modern Robotics · Chapter 9",
           "url": "https://modernrobotics.northwestern.edu/chapters/chapter9/"
         }
+      ],
+      "figure": {
+        "asset": "knowhow-01.webp",
+        "title": "位置、速度与加速度随时间变化",
+        "caption": "图中分别画出归一化位置 s、速度 ds/dτ 与加速度 d²s/dτ²。三图使用各自的纵坐标，不能直接比较线条高度。"
+      },
+      "principles": [
+        {
+          "title": "先区分几何路径与时间分配",
+          "body": "q(s) 给出各关节随路径参数 s 的几何位置；s(t) 决定沿这条路径前进的快慢。关节直线插值通常不会产生末端直线。若工艺要求末端直线，应先在笛卡尔空间定义路径，再检查逆解分支、碰撞和奇异性。",
+          "formula": "dq/dt = (dq/ds)·(ds/dt)"
+        },
+        {
+          "title": "为什么需要五次多项式",
+          "body": "静止起停要求 s(0)=0、s(1)=1，且两端的一阶、二阶导数为零。这六个条件确定六个系数。归一化速度在 τ=0.5 达到 1.875；加速度极值出现在 τ=(3±√3)/6。",
+          "formula": "τ=t/T；s=10τ³−15τ⁴+6τ⁵"
+        },
+        {
+          "title": "如何从限值反求时长",
+          "body": "单关节直线段中，实际导数还要乘位移 Δq，速度、加速度和 jerk 分别随 1/T、1/T²、1/T³ 变化。分别由三种限值反求 T，对全部关节取最大值。多段连接仍需检查 jerk 跳变，真机还要校核力矩、控制周期和跟踪误差。",
+          "formula": "vmax=1.875·|Δq|/T；amax=(10/√3)·|Δq|/T²；jmax=60·|Δq|/T³"
+        }
       ]
     },
     {
       "key": "builtin:2",
       "title": "按阶段调通 PMSM 的 FOC",
       "purpose": "把“电机不转/电流振荡”拆成采样、角度、电流环和速度环四类问题。",
+      "related": ["builtin:6", "builtin:21"],
       "preflight": [
         "准备电机极对数、编码器参数、相序、电流比例系数及驱动器手册。",
         "使用限流电源和设备规定的上电、急停与隔离流程。"
@@ -161,12 +185,34 @@
           "title": "TI · Sensored FOC of 3-Phase PMSM",
           "url": "https://www.ti.com/lit/an/sprabq2/sprabq2.pdf"
         }
+      ],
+      "figure": {
+        "asset": "knowhow-02.webp",
+        "title": "PMSM 矢量控制闭环",
+        "caption": "上方是电流指令到电机的正向链路，下方是电流和转子电角度反馈。Park 与逆 Park 使用同一角度约定。"
+      },
+      "principles": [
+        {
+          "title": "把三相电流变成可控分量",
+          "body": "在三相平衡且零序电流可忽略时，Clarke 把三相量投影到定子 αβ 平面。Park 再用转子电角度旋转到 dq 坐标，d 轴与磁链对齐，q 轴与其正交。稳态正弦量在同步旋转坐标中接近常数，电流 PI 更容易调节。",
+          "formula": "θe=p·θm+θoffset，p 为极对数"
+        },
+        {
+          "title": "电流如何决定转矩",
+          "body": "永磁磁链提供磁极。表贴式 PMSM 常有 Ld≈Lq，电磁转矩主要由 iq 决定，基速以下常用 id≈0。内嵌式电机的磁阻转矩明显时，id 与 iq 都影响转矩。弱磁通过负 id 降低所需电压，仍受电流与退磁边界限制。",
+          "formula": "Te=1.5p[ψf iq+(Ld−Lq)id iq]（常用幅值不变变换约定）"
+        },
+        {
+          "title": "电流环、速度环和采样的关系",
+          "body": "速度外环把速度误差变成转矩或 iq 指令，电流内环输出 vd、vq，经逆变换和 PWM 驱动逆变器。先校准 ADC 零偏、相序和编码器方向，再调电流内环。输出饱和时应限制指令并处理积分累积；电流采样与 PWM 时序应按硬件条件对齐。"
+        }
       ]
     },
     {
       "key": "builtin:3",
       "title": "把轴承工况变成寿命校核表",
       "purpose": "从受力和转速得到可追溯的等效载荷与基本额定寿命，避免只比较样本中的 C 值。",
+      "related": ["builtin:8", "builtin:9", "builtin:19"],
       "preflight": [
         "准备支承布置、径向/轴向载荷、转速及工作时间谱。",
         "查对应轴承型号的 C、C0、X、Y、适用转速与润滑要求。"
@@ -204,8 +250,8 @@
         },
         {
           "title": "计算 L10 与小时寿命",
-          "action": "恒定转速时用 L10=(C/P)^p（百万转），再乘 10⁶/(60n)。球轴承 p=3，滚子轴承 p=10/3。",
-          "check": "转速 n 用 r/min，C 与 P 同单位；转数和小时没有混淆。"
+          "action": "用 L10=(C/P)^p 得到百万转寿命，再乘 10⁶/(60n) 换算小时。重复变速工况先按各段转数合成 P，再用所选时间口径内的平均转速。球轴承 p=3，滚子轴承 p=10/3。",
+          "check": "转速用 r/min，C 与 P 同单位。换算小时注明是否包含停机时间。"
         },
         {
           "title": "补齐寿命以外的检查",
@@ -241,12 +287,34 @@
           "title": "JTEKT / Koyo · Calculation of service life",
           "url": "https://www.jtekt.co.jp/products/bearing/en/support/bearing-knowledge/5-2000.html"
         }
+      ],
+      "figure": {
+        "asset": "knowhow-03.webp",
+        "title": "等效载荷与轴承疲劳寿命",
+        "caption": "以额定动载荷 C 归一化，比较基本额定寿命随等效载荷 P 变化的趋势。曲线表达疲劳关系，不能作为润滑或静强度校核。"
+      },
+      "principles": [
+        {
+          "title": "基本额定寿命是统计量",
+          "body": "L10 指同类轴承在约定条件下，有 90% 可达到或超过的滚动接触疲劳寿命，常以百万转表示。它对应疲劳剥落统计，不能预测润滑失效、污染、冲击压痕、密封和装配不良造成的失效。",
+          "formula": "L10=(C/P)^p；球轴承 p=3，滚子轴承 p=10/3"
+        },
+        {
+          "title": "等效载荷与转数权重",
+          "body": "先按型号查 X、Y 与载荷区间，求各段 P_i。变速时用转数加权，因为接触循环数随转速变化。例如各运行 10 min 的 1500 r/min 和 500 r/min 两段，转数权重分别为 75% 和 25%。零转速片段另核静载和振动。",
+          "formula": "N_i=|n_i|·t_i（t_i 用 min）\nP_eq=[Σ(N_i·P_i^p)/ΣN_i]^(1/p)"
+        },
+        {
+          "title": "寿命、静强度和实物安装各自核对",
+          "body": "恒定转速 n 用 L10h=10⁶L10/(60n) 换算小时。另按样本校核静额定载荷、允许转速、润滑温度、游隙、配合及装配后的轴向定位。若 P 增加一倍，球轴承理想寿命约降至 1/8，优先复核载荷测量和冲击工况。"
+        }
       ]
     },
     {
       "key": "builtin:4",
       "title": "搭好并验证四分之一车悬架模型",
       "purpose": "建立可复核的两自由度模型，用相同路面输入比较舒适性、行程和轮胎动载。",
+      "related": ["builtin:6", "builtin:8"],
       "preflight": [
         "列出簧载质量、非簧载质量、悬架刚度/阻尼与轮胎刚度，统一 SI 单位。",
         "明确位移正方向、初始平衡位置以及路面输入的幅值和时间。"
@@ -296,8 +364,8 @@
       "example": {
         "title": "先检查悬架力的符号",
         "given": "相对位移 zs−zu=0.01 m，弹簧刚度 ks=15000 N/m；此刻相对速度为零。",
-        "body": "车身弹簧力 Fs=−ks(zs−zu)=−150 N\n轮端受到相反的弹簧力：+150 N",
-        "result": "若两个质量上都加 −150 N，模型的内部作用力就写错了。质量和参数仅为教学示例。"
+        "body": "悬架项 Fs=ks(zs−zu)=+150 N\n车身受力 −Fs=−150 N，轮端受力 +Fs=+150 N",
+        "result": "用两个质量的悬架力之和为 0 检查接线符号。轮端还可受轮胎力 −Ft，完整运动方程应单独计入。"
       },
       "problems": [
         {
@@ -321,17 +389,39 @@
           "title": "MathWorks · Robust Control of Active Suspension",
           "url": "https://www.mathworks.com/help/robust/gs/active-suspension-control-design.html"
         }
+      ],
+      "figure": {
+        "asset": "knowhow-04.webp",
+        "title": "四分之一车辆的两质量模型",
+        "caption": "路面位移 zr 通过轮胎作用于簧下质量；悬架弹簧和阻尼连接两个质量，内力方向相反。"
+      },
+      "principles": [
+        {
+          "title": "自由度和力的定义",
+          "body": "以静平衡位置为零点，统一向上为正。ms 是簧载质量、mu 是簧下质量，zr 是路面输入。忽略轮胎阻尼时，轮胎弹簧力由 zu−zr 决定。悬架弹簧力取决于相对位移 zs−zu，阻尼力取决于相对速度 vs−vu。",
+          "formula": "Fs=ks(zs−zu)+cs(vs−vu)；Ft=kt(zu−zr)"
+        },
+        {
+          "title": "两条运动方程如何变成模型",
+          "body": "被动模型中，悬架对车身作用 −Fs，对轮端作用 +Fs。轮端还受 −Ft。Simulink 可分别把合力除以质量得到车身加速度 as 和轮端加速度 au，再积分得到速度、位移。主动执行器的力应在两个质量上成对施加，方向按约定写清。",
+          "formula": "ms·as=−Fs；mu·au=Fs−Ft"
+        },
+        {
+          "title": "同时观察三组指标",
+          "body": "车身加速度反映乘坐舒适性，zs−zu 表示悬架动挠度，kt(zu−zr) 的变化反映动态轮胎载荷。对阶跃、正弦扫频或同一段路谱使用一致采样与指标。轮胎离地、限位撞击、俯仰和侧倾超出该线性两自由度模型的适用范围。"
+        }
       ]
     },
     {
       "key": "builtin:5",
       "title": "按物理层到协议层排查 CAN 不通信",
       "purpose": "把“没有收到报文”拆成接线、终端、时序、ACK 与过滤器问题。",
+      "related": ["builtin:17", "builtin:20"],
       "preflight": [
         "确认是经典高速 CAN，并查收发器电气规格及线束拓扑。",
         "准备万用表、示波器/分析仪，记录波特率、采样点和帧格式。"
       ],
-      "boundary": "约 60 Ω 只适用于断电后总线上两个 120 Ω 终端并联的典型高速 CAN；其他终端方案按设备设计判断。",
+      "boundary": "本篇按经典高速 CAN 排查。约 60 Ω 对应断电时两个 120 Ω 终端并联的典型总线。使用 FD 帧时，还要单独复核帧格式和数据相位。",
       "nodes": [
         {
           "label": "控制器 A",
@@ -386,9 +476,9 @@
           "fix": "先最小接收路径验证，再逐层恢复业务条件。"
         },
         {
-          "symptom": "发送持续重试直到 bus-off",
-          "check": "同时看 ACK、错误计数、位时序和收发器波形。",
-          "fix": "修复根因后按控制器手册恢复，避免只循环清错误标志。"
+          "symptom": "发送重试、错误计数上升，或控制器进入 Bus-Off",
+          "check": "分别记录最后错误码、TEC/REC、当前错误状态和差分波形。只有 ACK 错误时，复核对端是否在正常接收模式。",
+          "fix": "修正时序、接线或节点模式后，按控制器手册恢复并记录计数变化。"
         }
       ],
       "deliverables": [
@@ -401,12 +491,32 @@
           "title": "TI · Introduction to CAN",
           "url": "https://www.ti.com/lit/an/sloa101b/sloa101b.pdf"
         }
+      ],
+      "figure": {
+        "asset": "knowhow-05.webp",
+        "title": "CAN 双绞线、终端与应答",
+        "caption": "上图标出高速 CAN 两端终端电阻及中间节点支线；下图说明发送端在 ACK 槽释放总线，由正确接收的节点置显性。"
+      },
+      "principles": [
+        {
+          "title": "物理层如何表达位",
+          "body": "高速 CAN 收发器驱动 CAN_H 与 CAN_L 形成差分信号，显性状态覆盖隐性状态。主干两端常各用约 120 Ω 终端以抑制反射；断电时两端并联通常约 60 Ω。量到该阻值还需检查支线长度、波形边沿和共模电压。"
+        },
+        {
+          "title": "仲裁和 ACK 是两件事",
+          "body": "多个节点可同时发帧。发送隐性位却采到显性位的节点在仲裁字段退出，让胜出的帧继续。正确接收帧的正常节点在 ACK 槽输出显性位；仅监听节点不会应答。ACK 表示至少有节点在链路层正确收到，不能证明应用处理成功。"
+        },
+        {
+          "title": "按现象定位故障层",
+          "body": "先核对电源、收发器待机脚、H/L 接线和主干终端，再看示波器的差分波形。若有位活动却反复重发，检查波特率、采样点和 ACK；若链路层已收到但应用没有消息，再查标准/扩展帧、验收过滤和上层协议。结合 TEC、REC 及 bus-off 状态判断。"
+        }
       ]
     },
     {
       "key": "builtin:6",
       "title": "给闭环控制器做一份验证报告",
       "purpose": "把“阶跃看起来不错”升级成稳定性、限幅、扰动和参数变化下的证据。",
+      "related": ["builtin:1", "builtin:2", "builtin:4"],
       "preflight": [
         "记录被控对象、反馈符号、采样周期、延迟及执行器范围。",
         "先定义超调、稳定时间、稳态误差与控制量约束。"
@@ -439,8 +549,8 @@
         },
         {
           "title": "计算裕度并看交越点",
-          "action": "分析开环幅相特性和交越频率；存在多个交越点时检查完整频段，不能只看单个标签。",
-          "check": "报告增益裕度的单位、相位裕度及频率，说明分析对象。"
+          "action": "对单位负反馈下的环路 L 分析幅相和交越频率。用 MATLAB 的 allmargin(L) 列出各交越点，再与闭环极点或 Nyquist 分析交叉核对。",
+          "check": "报告增益裕度的单位、相位裕度、对应频率及标称闭环是否稳定。"
         },
         {
           "title": "把真实约束放进时域",
@@ -480,6 +590,31 @@
         {
           "title": "MathWorks · margin",
           "url": "https://www.mathworks.com/help/control/ref/dynamicsystem.margin.html"
+        },
+        {
+          "title": "MathWorks · allmargin 与交越频率",
+          "url": "https://www.mathworks.com/help/control/ref/dynamicsystem.allmargin.html"
+        }
+      ],
+      "figure": {
+        "asset": "knowhow-06.webp",
+        "title": "闭环信号与稳定裕度",
+        "caption": "反馈闭环把测量值送回求差点。右侧说明相位裕度与增益裕度分别在哪个交越点读取。"
+      },
+      "principles": [
+        {
+          "title": "从环路增益到闭环极点",
+          "body": "对单位负反馈，开环传递函数 L=C·G，闭环传递函数 T=L/(1+L)。闭环特征方程为 1+L=0。对连续线性定常模型，闭环极点在左半平面才满足对应的渐近稳定条件；内部稳定还需避免不稳定的极零相消。",
+          "formula": "T(s)=L(s)/(1+L(s))；S(s)=1/(1+L(s))"
+        },
+        {
+          "title": "相位裕度和增益裕度在哪读",
+          "body": "相位裕度在 |L|=1 的频率读，量度当前相位距 −180° 的余量；增益裕度在相位穿越 −180° 时读，比较距离单位增益还可乘多少倍。有多个交越或开环不稳定时，必须结合完整 Nyquist 判据或闭环极点。",
+          "formula": "PM=180°+∠L(jωgc)；GM=1/|L(jωpc)|"
+        },
+        {
+          "title": "从线性分析回到工程约束",
+          "body": "裕度反映指定线性模型对增益和相位变化的承受能力。实际系统还需检查采样与延迟、执行器饱和、积分抗饱和、负载变化及模型不确定性。验证时记录阶跃超调、稳态误差、控制输入峰值和最差工况。"
         }
       ]
     },
@@ -487,11 +622,12 @@
       "key": "builtin:7",
       "title": "定位 ROS 2 的“有话题、没数据”",
       "purpose": "用最小发布订阅链确认发现、类型、QoS 和回调执行环节。",
+      "related": ["builtin:12", "builtin:18"],
       "preflight": [
         "记录 ROS 2 发行版、RMW 实现、Domain ID 与运行环境。",
         "准备一个已知正常的发布/订阅最小例程。"
       ],
-      "boundary": "CLI 选项随发行版变化，以本机 --help 为准；发现成功并不等于数据交付成功。",
+      "boundary": "例子使用 ROS 2 Jazzy 的命令，各发行版以本机 --help 为准。ROS 1 Noetic 的上游支持已于 2025 年 5 月结束。",
       "nodes": [
         {
           "label": "节点与发现",
@@ -534,10 +670,10 @@
         }
       ],
       "example": {
-        "title": "先获取端点，再决定改哪一项",
-        "given": "以下为诊断命令示例；将 /scan 替换为实际话题。",
-        "body": "ros2 topic list -t\nros2 topic info /scan --verbose\nros2 topic echo /scan --help\nros2 topic hz /scan",
-        "result": "若端点 QoS 不兼容，先按传感器/业务要求修正端点配置；不要盲目把所有节点改成同一套 QoS。"
+        "title": "验证 best effort 激光数据是否到达",
+        "given": "ROS 2 Jazzy 的 /scan 发布端提供 best effort，其他 QoS 条件兼容。",
+        "body": "ros2 topic info /scan --verbose\nros2 topic echo /scan --qos-reliability best_effort --once --timeout 5\nros2 topic hz /scan",
+        "result": "若 echo 能收到一帧，再比对业务订阅端的 QoS 和回调日志。hz 是诊断订阅端测得的接收频率，需结合发布端计数判断丢失。"
       },
       "problems": [
         {
@@ -564,6 +700,37 @@
         {
           "title": "Clearpath · Network troubleshooting tools",
           "url": "https://docs.clearpathrobotics.com/docs/ros2humble/ros/networking/network_troubleshooting/network_troubleshooting_tools/"
+        },
+        {
+          "title": "ROS 2 · QoS 兼容性",
+          "url": "https://github.com/ros2/ros2_documentation/blob/jazzy/source/Concepts/Intermediate/About-Quality-of-Service-Settings.rst"
+        },
+        {
+          "title": "ROS 2 · Executor 与回调组",
+          "url": "https://github.com/ros2/ros2_documentation/blob/jazzy/source/Concepts/Intermediate/About-Executors.rst"
+        },
+        {
+          "title": "ROS REP 3 · Noetic 支持周期",
+          "url": "https://github.com/ros-infrastructure/rep/blob/master/rep-0003.rst#noetic-ninjemys-may-2020---may-2025"
+        }
+      ],
+      "figure": {
+        "asset": "knowhow-07.webp",
+        "title": "ROS 2 从发现到回调执行",
+        "caption": "发布端与订阅端先通过 DDS 发现并匹配 QoS，随后消息到达订阅队列，由 Executor 调用回调。"
+      },
+      "principles": [
+        {
+          "title": "ROS 1 和 ROS 2 如何发现彼此",
+          "body": "ROS 1 常由 ROS Master 帮节点交换连接信息，话题数据通常在节点间直接传输。ROS 2 通过 RMW 适配底层中间件，常见 DDS 方案可分布式发现。跨机器先核对 ROS_DOMAIN_ID、网络、多播或发现服务器配置，再检查消息类型。"
+        },
+        {
+          "title": "QoS 是发布端提供、订阅端请求",
+          "body": "可靠性和持久性按发布端提供、订阅端请求来判断。只有 best effort 的发布端无法满足 reliable 请求，反向组合可以匹配。晚加入的订阅端要读取缓存样本，双方须使用 transient local。订阅端为 volatile 时，即使能匹配也只接收新消息。"
+        },
+        {
+          "title": "收到消息和处理消息仍有距离",
+          "body": "Executor 等待事件并调用订阅、定时器或服务回调。单线程回调阻塞会拖慢同一 Executor 上的其他回调。多线程是否有效还取决于 callback group 约束和共享资源。逐级检查发布频率、端点匹配、队列积压与回调耗时。"
         }
       ]
     },
@@ -571,6 +738,7 @@
       "key": "builtin:8",
       "title": "从受力图做到强度初步校核",
       "purpose": "把一个结构问题拆成边界、反力、内力、应力和判据，避免直接套公式。",
+      "related": ["builtin:3", "builtin:9", "builtin:19"],
       "preflight": [
         "确认结构尺寸、支承形式、载荷方向和材料参数。",
         "先确定静载/动载、线弹性和小变形等假设是否适用。"
@@ -645,12 +813,34 @@
           "title": "MIT OCW · Mechanics & Materials I",
           "url": "https://ocw.mit.edu/courses/2-001-mechanics-materials-i-fall-2006/"
         }
+      ],
+      "figure": {
+        "asset": "knowhow-08.webp",
+        "title": "悬臂梁载荷、根部弯矩与截面应力",
+        "caption": "外力由悬臂根部的反力和力矩平衡；弯矩幅值靠近根部最大，线弹性弯曲时正应力沿截面高度线性分布。"
+      },
+      "principles": [
+        {
+          "title": "受力图从系统边界开始",
+          "body": "先隔离研究对象，再用实际约束允许的反力替代支座。平面刚体静力平衡满足两个方向的合力与力矩为零。悬臂梁端部受集中力 F，根部支座承担竖向反力 F 和反向力矩 FL。",
+          "formula": "ΣFx=0；ΣFy=0；ΣM=0"
+        },
+        {
+          "title": "从内力推到材料应力",
+          "body": "在关注截面做切割，求轴力、剪力、弯矩和扭矩。小变形、线弹性梁的弯曲正应力随距中性轴的 y 线性变化，最外纤维最大。矩形截面高度 h 对截面惯性矩是三次方关系，改变布置方向能明显改变弯曲刚度。",
+          "formula": "σ=My/I；矩形截面 I=bh³/12"
+        },
+        {
+          "title": "强度和刚度分别校核",
+          "body": "强度问题关注材料屈服、断裂或疲劳，刚度问题关注位移、转角和对中误差。孔边、焊缝和圆角需要单独考虑应力集中。短粗梁、大变形、接触或复杂多轴载荷可能需要其他解析模型或有限元复核。"
+        }
       ]
     },
     {
       "key": "builtin:9",
       "title": "把机械方案落实为可装配的设计",
       "purpose": "围绕功能、载荷、传动、连接和尺寸链形成可制造、可检查的图样。",
+      "related": ["builtin:3", "builtin:8", "builtin:19"],
       "preflight": [
         "明确输入输出运动、负载、空间、寿命和维护要求。",
         "准备基准方案、材料/工艺约束与供应商器件手册。"
@@ -724,6 +914,30 @@
         {
           "title": "MIT OCW · Mechanics & Materials I",
           "url": "https://ocw.mit.edu/courses/2-001-mechanics-materials-i-fall-2006/"
+        },
+        {
+          "title": "MIT OpenCourseWare · Elements of Mechanical Design",
+          "url": "https://ocw.mit.edu/courses/2-72-elements-of-mechanical-design-spring-2009/"
+        }
+      ],
+      "figure": {
+        "asset": "knowhow-09.webp",
+        "title": "孔轴间隙与极限尺寸链",
+        "caption": "浅色横条表示孔和轴各自允许的尺寸范围。最小间隙由最小孔和最大轴组合，最大间隙用相反的组合。"
+      },
+      "principles": [
+        {
+          "title": "先画载荷路线与运动约束",
+          "body": "从输入力矩和运动出发，沿电机、传动、轴承、机架到安装面列出每个接口。逐项检查自由度、反力、定位和紧固。齿轮传动可以换取转矩与转速，但输出还受效率、齿面强度、轴承反力及回差约束。"
+        },
+        {
+          "title": "装得上、定位准和保持住是三件事",
+          "body": "几何基准用于定位，紧固件提供预紧以保持接触；定位销和螺栓是否分担剪切由设计载荷路径决定。轴承配合需考虑套圈相对载荷方向、温升与游隙。检查公差链方向、装配顺序、工具可达性和拆装空间。"
+        },
+        {
+          "title": "如何决定公差是否够用",
+          "body": "极限法在所有尺寸各自满足界限时给出最不利装配边界，适合需要保底的功能间隙。统计法依赖分布、相关性及工艺能力数据。先修正名义尺寸和基准，再考虑收紧公差，避免把制造成本花在不影响功能的尺寸上。",
+          "formula": "Smin=Dmin−dmax；Smax=Dmax−dmin"
         }
       ]
     },
@@ -731,6 +945,7 @@
       "key": "builtin:10",
       "title": "看懂四冲程与 p–V 循环",
       "purpose": "把曲轴角、气门状态、活塞运动与热力过程对应起来，避免把理想循环当成实机。",
+      "related": ["builtin:11"],
       "preflight": [
         "准备四冲程示意、曲轴角基准和 p–V 坐标。",
         "区分上/下止点、排量与余隙容积。"
@@ -804,6 +1019,31 @@
         {
           "title": "NASA Glenn · Internal Combustion Engine – Otto Cycle",
           "url": "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/internal-combustion-engine-otto-cycle/"
+        },
+        {
+          "title": "MIT Unified Engineering · 理想奥托循环效率推导",
+          "url": "https://web.mit.edu/16.unified/www/FALL/thermodynamics/thermo.pdf#page=26"
+        }
+      ],
+      "figure": {
+        "asset": "knowhow-10.webp",
+        "title": "四冲程气门事件与理想奥托循环",
+        "caption": "左侧是四冲程随曲轴转角的顺序，右侧是封闭空气标准奥托循环的示意 p–V 图。两张图使用不同的描述口径。"
+      },
+      "principles": [
+        {
+          "title": "真实气缸在两圈曲轴内做什么",
+          "body": "进气时吸入新鲜气体，压缩阶段活塞上行，火花点火和燃烧在上止点附近发生；高温气体膨胀推动活塞做功，排气阶段排出燃烧产物。真实配气可提前或延迟，进排气可能重叠，燃烧也需要有限时间。",
+          "formula": "一个四冲程循环对应 720° 曲轴转角"
+        },
+        {
+          "title": "理想奥托循环如何抽象真实过程",
+          "body": "空气标准模型保留封闭工质，将压缩与膨胀视为等熵过程，把加热和放热理想化为定容过程。p–V 图上顺时针闭合面积代表单位循环净功；这张闭环图省略真实换气的泵气环。",
+          "formula": "η=1−1/r^(γ−1)，r=Vmax/Vmin"
+        },
+        {
+          "title": "为什么实际效率低于理想算例",
+          "body": "真实效率受燃烧相位、传热、泵气、摩擦、气体比热变化和排气能量影响。提高压缩比有助于理想效率，但实际汽油机受爆震、峰值压力和热负荷等限制。比较数据时先区分指示效率和制动有效热效率。"
         }
       ]
     },
@@ -811,6 +1051,7 @@
       "key": "builtin:11",
       "title": "从信号链排查发动机空燃比偏差",
       "purpose": "按空气估计、喷油、排气测量与闭环修正定位偏差，不用单一传感器替代完整判断。",
+      "related": ["builtin:6", "builtin:10", "builtin:17"],
       "preflight": [
         "确认燃料类型、目标工况、传感器标定与数据记录频率。",
         "记录空气流量、燃油指令、转速、负荷、λ 及修正量。"
@@ -885,12 +1126,33 @@
           "title": "MathWorks · SI Core Engine",
           "url": "https://www.mathworks.com/help/autoblks/ref/sicoreengine.html"
         }
+      ],
+      "figure": {
+        "asset": "knowhow-11.webp",
+        "title": "空燃比控制的前馈与反馈",
+        "caption": "空气量与目标 λ 先给出燃油质量指令，排气氧传感器回传混合气信息。排气传输和传感器响应引入延迟。"
+      },
+      "principles": [
+        {
+          "title": "先用空气量计算燃油前馈",
+          "body": "ECU 根据 MAF 直接测量或根据 MAP、温度、转速和充量模型估算空气质量。按目标 λ 及该燃料化学计量空燃比计算燃油质量，再由喷油器流量、压差和开闭延迟换算喷油时间。",
+          "formula": "ṁfuel,cmd=ṁair/(λtarget·AFRstoich)"
+        },
+        {
+          "title": "排气反馈怎样纠正误差",
+          "body": "氧传感器反馈混合气浓稀信息。控制器在允许闭环时修正前馈偏差，短期修正响应当前误差，长期修正吸收持续的系统偏差。排气传输与传感器升温、响应均带来延迟；冷启动和特定保护工况可能有独立策略。"
+        },
+        {
+          "title": "点火、空气和燃油共同决定输出",
+          "body": "节气门与增压主要改变充气，点火相位改变燃烧做功能力，喷油维持目标 λ。爆震、排温与排放系统温度等约束会限制可用点火和混合气目标。诊断时按同一时间轴比对空气估计、燃油指令、氧反馈和修正量。"
+        }
       ]
     },
     {
       "key": "builtin:12",
       "title": "把仿真策略逐步带到机器人上",
       "purpose": "先验证接口、标定与失效回退，再讨论策略在真实环境中的表现。",
+      "related": ["builtin:13", "builtin:14", "builtin:18"],
       "preflight": [
         "固定模型、观测/动作定义、训练配置与归一化参数。",
         "准备真实机器人接口、状态记录和受限测试流程。"
@@ -965,12 +1227,32 @@
           "title": "NVIDIA · Considerations When Bridging the Reality Gap",
           "url": "https://docs.nvidia.com/learning/physical-ai/getting-started-with-isaac-lab/latest/transfer-policies-from-simulation-to-reality/06-conclusion/index.html"
         }
+      ],
+      "figure": {
+        "asset": "knowhow-12.webp",
+        "title": "Sim-to-Real 的接口与验证链路",
+        "caption": "仿真训练、观测与动作映射、真机限幅和分级放开构成验证链路；真机日志用于解释差异并修正模型。"
+      },
+      "principles": [
+        {
+          "title": "策略看到的是定义后的观测",
+          "body": "同一个张量长度并不保证含义相同。逐项列出关节顺序、坐标轴、单位、正方向、零点、归一化和历史帧。动作还要明确是力矩、速度还是位置增量，落实到控制周期、增益和限幅。先录制仿真输入输出，再做逐通道比对。"
+        },
+        {
+          "title": "域随机化针对可解释的差异",
+          "body": "质量、质心、摩擦、执行器动力学、观测噪声和通讯延迟会造成仿真与真机偏差。先测关键量，再在物理合理范围采样不确定性，并用未参与训练的工况验证。过宽分布会增加训练难度，也可能让策略过度保守。"
+        },
+        {
+          "title": "部署先验证接口，再验证策略",
+          "body": "使用离线回放检查时序，用受限或支撑工况做小幅动作，随后在限速、限力、急停和人工监护下逐级扩大范围。记录观测、原始动作、限幅动作、实际反馈和保护事件，使故障可追溯到接口、时序或策略。"
+        }
       ]
     },
     {
       "key": "builtin:13",
       "title": "先把强化学习环境检查正确",
       "purpose": "在训练前验证观测、动作、奖励以及 terminated/truncated 的语义。",
+      "related": ["builtin:12", "builtin:14"],
       "preflight": [
         "定义状态/观测、动作空间、奖励与终止规则。",
         "准备固定种子的短轨迹和人工可核对的小场景。"
@@ -1045,12 +1327,34 @@
           "title": "Farama Gymnasium · Handling Time Limits",
           "url": "https://gymnasium.farama.org/v1.2.3/tutorials/gymnasium_basics/handling_time_limits/"
         }
+      ],
+      "figure": {
+        "asset": "knowhow-13.webp",
+        "title": "MDP 交互与 Bellman 自举",
+        "caption": "智能体输出动作，环境返回奖励与下一状态；真正终止时停止自举，外部时间截断则按任务定义保留后续价值。"
+      },
+      "principles": [
+        {
+          "title": "状态要包含对未来有用的信息",
+          "body": "MDP 用状态 S、动作 A、转移、奖励及折扣因子描述序贯决策。马尔可夫假设要求在已知当前状态与动作后，未来分布不再依赖更早的历史。若传感器只提供部分信息，可补历史、估计状态或使用带记忆的策略。"
+        },
+        {
+          "title": "价值是未来奖励的折扣期望",
+          "body": "Vπ(s) 表示从状态 s 开始按策略 π 行动的期望回报；Qπ(s,a) 额外固定第一步动作。Bellman 关系把价值拆成眼前奖励与下一状态的折扣价值，TD 学习据此用估计值自举更新。",
+          "formula": "Vπ(s)=Eπ[r+γVπ(s′)｜s]"
+        },
+        {
+          "title": "真正终止与采样被截断要区分",
+          "body": "成功、失败等任务终止之后不继续计算未来奖励。外部时间限制只是采样中断时，通常保留末状态价值；若剩余时间本来属于任务状态，则时间耗尽可定义为终止。自动重置环境时，从终止前的真实末观察构建训练目标。",
+          "formula": "TD 目标 y=r+γ(1−terminated)·V(s′)"
+        }
       ]
     },
     {
       "key": "builtin:14",
       "title": "按动作空间和预算选择 RL 基线",
       "purpose": "先选能正确运行的基线，再在一致预算和独立评估下比较 DQN、PPO、SAC。",
+      "related": ["builtin:12", "builtin:13"],
       "preflight": [
         "明确动作空间、交互成本、并行采样能力与可用环境。",
         "确定评价指标、训练预算、种子和留出测试场景。"
@@ -1124,6 +1428,33 @@
         {
           "title": "Stable-Baselines3 · RL Tips and Tricks",
           "url": "https://stable-baselines3.readthedocs.io/en/master/guide/rl_tips.html"
+        },
+        {
+          "title": "PPO 原论文",
+          "url": "https://arxiv.org/abs/1707.06347"
+        },
+        {
+          "title": "SAC 原论文",
+          "url": "https://arxiv.org/abs/1801.01290"
+        }
+      ],
+      "figure": {
+        "asset": "knowhow-14.webp",
+        "title": "按动作空间与采样方式比较 RL 基线",
+        "caption": "图中对照 DQN、PPO、SAC 和基于模型的常见方法，展示适用条件与应重点核对的成本。"
+      },
+      "principles": [
+        {
+          "title": "DQN 从离散动作价值中选择动作",
+          "body": "常见 DQN 由网络为每个离散动作估计 Q 值，用经验回放重用交互数据，并用目标网络提高目标稳定性。它适合能枚举的动作集合；多轴连续控制若直接离散化，各维组合会迅速变多。"
+        },
+        {
+          "title": "PPO 和 SAC 的数据来源不同",
+          "body": "PPO 用近期策略收集的数据，通过裁剪概率比限制更新幅度，可作为离散或连续任务基线。常用 SAC 使用经验回放和熵正则，在连续动作任务中可重复使用旧交互，但要检查价值估计、动作缩放和温度参数。"
+        },
+        {
+          "title": "模型方法要为模型误差付出验证成本",
+          "body": "基于模型的方法学习或使用动力学预测，再做规划或在想象轨迹上训练。长时预测误差会积累。比较候选时固定训练步数、奖励和评估条件，使用多随机种子及独立测试场景，同时报告训练时间、失败率和部署推理延迟。"
         }
       ]
     },
@@ -1131,6 +1462,7 @@
       "key": "builtin:15",
       "title": "沿启动、中断和 DMA 定位 MCU 故障",
       "purpose": "把“程序卡死、数据偶发错乱”拆到启动路径、中断现场和内存访问。",
+      "related": ["builtin:16", "builtin:17"],
       "preflight": [
         "记录 MCU 型号、链接脚本、时钟、编译优化和外设配置。",
         "准备调试器、映射文件与可复现的最小固件。"
@@ -1204,6 +1536,29 @@
         {
           "title": "Arm CMSIS-Core · NVIC",
           "url": "https://arm-software.github.io/CMSIS_6/latest/Core/group__NVIC__gr.html"
+        },
+        {
+          "title": "ST AN4839 · Cortex-M7 L1 缓存与 DMA 一致性",
+          "url": "https://www.st.com/resource/en/application_note/an4839-level-1-cache-on-stm32f7-series-and-stm32h7-series-stmicroelectronics.pdf"
+        }
+      ],
+      "figure": {
+        "asset": "knowhow-15.webp",
+        "title": "MCU 的中断控制流与 DMA 数据流",
+        "caption": "DMA 从外设搬运数据到缓冲区；外设或 DMA 控制器产生的事件经 NVIC 交给 CPU，数据流和控制流分开画出。"
+      },
+      "principles": [
+        {
+          "title": "复位后 MCU 从哪里开始",
+          "body": "Cortex-M 复位取向量表中的初始栈指针和复位入口。启动代码通常把已初始化的静态数据从 Flash 拷到 RAM，并清零 BSS，然后进入应用。链接脚本、向量表位置和存储区地址应与芯片及启动模式一致。"
+        },
+        {
+          "title": "中断为什么会排队或抢占",
+          "body": "外设置事件标志并请求中断，NVIC 根据使能、挂起和优先级决定是否抢占。常见 Cortex-M 约定是数值越小优先级越高，实际可用位数和优先级分组按器件。ISR 保持短小并按手册清标志，把复杂处理移交任务或主循环。"
+        },
+        {
+          "title": "DMA 解耦搬运，但仍需管理缓冲区",
+          "body": "DMA 按触发、地址增量、传输宽度与计数搬运；完成/半传输事件用于交接缓冲区。检查内存区域是否可被 DMA 访问，以及计数单位是否是元素而非字节。带数据缓存的平台还应按平台规则清理或失效缓存，避免 CPU 与 DMA 看到不同的数据。"
         }
       ]
     },
@@ -1211,6 +1566,7 @@
       "key": "builtin:16",
       "title": "排查 RTOS 任务为什么错过周期",
       "purpose": "用运行、就绪、阻塞与资源占用记录定位抖动、饥饿和优先级反转。",
+      "related": ["builtin:15", "builtin:17"],
       "preflight": [
         "列出任务周期、截止期、优先级、最坏执行时间和共享资源。",
         "准备低扰动时序记录，标明中断与调度配置。"
@@ -1258,10 +1614,10 @@
         }
       ],
       "example": {
-        "title": "低利用率仍可能超期",
-        "given": "任务 A：每 10 ms 执行 2 ms；任务 B：每 20 ms 执行 5 ms。",
-        "body": "U=2/10+5/20=0.45=45%",
-        "result": "45% 只是执行时间利用率估算；还需检查阻塞、抢占、中断与截止期，不能据此宣布系统可调度。"
+        "title": "低利用率仍可能错过截止期",
+        "given": "单核固定优先级抢占调度。H 周期 10 ms、执行 2 ms。L 周期 20 ms、执行 5 ms、截止期 6 ms。无阻塞、释放抖动和额外开销。",
+        "body": "U=2/10+5/20=45%\n从本任务执行时间 R₀=5 ms 开始迭代\nR₁=5+ceil(5/10)×2=7 ms\nR₁ 已超过 L 的 6 ms 截止期，同步释放时可观察到该超期。",
+        "result": "L 的响应时间 7 ms 超过 6 ms 截止期。这里超期来自优先级干扰；有锁或中断时还需另计。"
       },
       "problems": [
         {
@@ -1284,6 +1640,34 @@
         {
           "title": "FreeRTOS · Mutexes and priority inheritance",
           "url": "https://freertos.org/Real-time-embedded-RTOS-mutexes.html"
+        },
+        {
+          "title": "FreeRTOS · 任务调度",
+          "url": "https://www.freertos.org/Documentation/02-Kernel/02-Kernel-features/01-Tasks-and-co-routines/04-Task-scheduling"
+        },
+        {
+          "title": "The Computer Journal · 固定优先级最坏响应时间",
+          "url": "https://doi.org/10.1093/comjnl/29.5.390"
+        }
+      ],
+      "figure": {
+        "asset": "knowhow-16.webp",
+        "title": "抢占与互斥锁造成的优先级反转",
+        "caption": "高优先级 H 需要低优先级 L 持有的锁；若 L 可被中优先级 M 抢占，H 等待会变长。优先级继承让持锁者临时提升优先级。"
+      },
+      "principles": [
+        {
+          "title": "区分运行、就绪和阻塞",
+          "body": "运行任务占用 CPU；就绪任务可以执行但等待调度；阻塞任务等事件、互斥锁或延时。常见单核固定优先级抢占调度选择最高优先级就绪任务。平均 CPU 利用率低也可能超期，因为关键窗口内存在集中释放、中断和阻塞。"
+        },
+        {
+          "title": "互斥锁如何引起优先级反转",
+          "body": "低优先级 L 持有锁、高优先级 H 等锁时，中优先级 M 若反复抢占 L，H 就被间接拖延。支持优先级继承的互斥锁可临时提高 L 的优先级，缩短部分反转；临界区本身仍消耗时间。ISR 与任务之间应使用对应的非阻塞通知接口。"
+        },
+        {
+          "title": "怎样计算和验证最坏响应时间",
+          "body": "这个迭代式用于单核固定优先级抢占、截止期不超过周期且无释放抖动的模型。C_i 取执行时间上界，B_i 取阻塞上界。求和只含优先级更高的任务 j，T_j 是其周期。迭代至收敛或超期。中断、切换开销、抖动和多核按实际模型单独纳入。",
+          "formula": "R₀=C_i+B_i\nRₖ₊₁=C_i+B_i+Σ[ceil(Rₖ/T_j)·C_j]\n验收条件 R_i≤D_i"
         }
       ]
     },
@@ -1291,6 +1675,7 @@
       "key": "builtin:17",
       "title": "把 GPIO、ADC、PWM 接口逐个调通",
       "purpose": "从电气条件、引脚复用和时钟到采样/输出波形，建立可复核的接口调试顺序。",
+      "related": ["builtin:5", "builtin:15", "builtin:16"],
       "preflight": [
         "查引脚电气限值、复用表、外设时钟和板级原理图。",
         "准备已知输入源、万用表及适合接口的示波器/逻辑分析仪。"
@@ -1368,6 +1753,395 @@
         {
           "title": "Arm CMSIS-Core · NVIC",
           "url": "https://arm-software.github.io/CMSIS_6/latest/Core/group__NVIC__gr.html"
+        },
+        {
+          "title": "ST AN4776 · STM32 通用定时器",
+          "url": "https://www.st.com/resource/en/application_note/an4776-generalpurpose-timer-cookbook-for-stm32-microcontrollers-stmicroelectronics.pdf"
+        }
+      ],
+      "figure": {
+        "asset": "knowhow-17.webp",
+        "title": "模拟采样、定时器计数与 PWM 输出",
+        "caption": "图示定时器向上计数并与 CCR 比较形成 PWM。ADC 采样点宜按噪声、开关瞬态及建立时间选择。"
+      },
+      "principles": [
+        {
+          "title": "GPIO 与串行总线由电气规则决定",
+          "body": "推挽输出主动驱动高低电平，开漏输出靠上拉获得高电平，常用于 I²C 的 SDA/SCL；上拉和总线电容决定上升时间。SPI 要匹配 CPOL、CPHA 和片选时序；UART 要核对电平标准、波特率及帧格式。先验证电气层，再解码协议。"
+        },
+        {
+          "title": "ADC 精度由采样链路共同决定",
+          "body": "SAR ADC 采样时要给内部采样电容足够的建立时间。信号源阻抗较高时可延长采样时间或增加缓冲。量程、基准电压、地噪声和抗混叠滤波同样影响结果；单纯提高分辨率无法消除这些误差。",
+          "formula": "理想量化步长约为 Vref/2^N；N 为 ADC 位数"
+        },
+        {
+          "title": "PWM 的频率与占空比分开算",
+          "body": "边沿对齐向上计数时，计数时钟为 fTIM/(PSC+1)，从 0 数到 ARR 后回卷。常见高有效 PWM 模式 1 在 CNT<CCR 时输出有效，理想占空比约为 CCR/(ARR+1)。中心对齐、重复计数器及不同定时器时钟树要按手册处理。",
+          "formula": "fPWM=fTIM/[(PSC+1)(ARR+1)]"
+        }
+      ]
+    },
+    {
+      "key": "builtin:18",
+      "title": "让 ROS 2 的传感器数据对准坐标和时间",
+      "purpose": "沿 tf2 坐标树、传感器外参和采样时间排查点云拖影、融合偏差与外推报错。",
+      "entry": {
+        "title": "ROS 2 tf2：坐标系、外参和时间戳对齐",
+        "primary_category": "机器人",
+        "secondary_category": "感知与标定",
+        "source": "ROS 2 Jazzy 文档、ROS REP 103 / 105",
+        "content": "记录每路观测的 frame_id、采集时间来源、发布者和静态外参。用已知目标验证旋转与平移方向，再用采样时间查询动态变换。回放时同时记录传感器话题、/tf、/tf_static 和使用的时钟，让静止与运动两组结果均可复核。"
+      },
+      "related": ["builtin:1", "builtin:7", "builtin:12"],
+      "preflight": [
+        "准备相机或 IMU 消息、外参标定结果、话题频率与时钟来源，标明安装方向。",
+        "准备一段静止和一段运动日志，包含传感器数据与对应的 /tf、/tf_static。"
+      ],
+      "boundary": "以下以 ROS 2 Jazzy 的 tf2 工具和移动机器人坐标约定为例。时延预算根据速度、视场距离和任务允许误差计算。",
+      "nodes": [
+        {"label": "观测消息", "detail": "frame_id、采样时间"},
+        {"label": "固定外参", "detail": "传感器到机体"},
+        {"label": "动态变换", "detail": "查询采样时刻姿态"},
+        {"label": "回放验收", "detail": "点位误差与查找失败率"}
+      ],
+      "mapCaption": "先验证传感器到机体的固定关系，再用同一时刻的机体位姿转换观测。",
+      "steps": [
+        {
+          "title": "画出坐标树和发布者",
+          "action": "用 ros2 run tf2_tools view_frames 生成坐标树。对照 URDF、标定外参和消息 frame_id，标明每条边由哪个节点发布，以及它是否随关节或机体运动。",
+          "check": "源坐标到目标坐标存在唯一有效链，活动坐标没有重复发布者。"
+        },
+        {
+          "title": "静止时验外参方向",
+          "action": "按已知位置放置靶标，确认单位、安装方向和外参的正逆变换。相机 optical 坐标的 z 向前、x 向右、y 向下。转到机体坐标后，再比对实际左右和前后。",
+          "check": "已知点的变换后坐标、距离和方向能对上测量。"
+        },
+        {
+          "title": "动态观测按采集时间查询",
+          "action": "将设备时间映射到节点使用的时钟，保留原始采集戳。查询 lookupTransform(target, source, stamp) 时，target 是输出坐标，source 是消息 frame_id，stamp 是观测采样时间。",
+          "check": "TF 缓存覆盖该时间，查找失败时保留请求时间、可用时间范围和错误原因。"
+        },
+        {
+          "title": "用运动回放量化误差",
+          "action": "在一致的时钟模式下回放，比较原时间戳对齐与故意偏移后的点位。统计偏移分位数、丢弃数和变换失败率，检查读取 bag 时 /clock 与 use_sim_time 的配置。",
+          "check": "静止和运动误差都满足各自的项目限值，异常样本在日志中可定位。"
+        }
+      ],
+      "example": {
+        "title": "估计 40 ms 对齐偏差带来的位置误差",
+        "given": "机体分别以 1.2 m/s 匀速平移或以 30 °/s 匀速转动。变换取值比观测晚 40 ms。",
+        "body": "时间差 Δt=0.040 s\n平移偏差量级 |Δx|=1.2×0.040=0.048 m\n转角偏差量级 |Δθ|=30×0.040=1.2°",
+        "result": "仅平移就会有约 4.8 cm 的偏差。转动还会使远处目标横向错位，可由这些量反推允许的时间偏差。"
+      },
+      "problems": [
+        {
+          "symptom": "静止对得上，运动时拖影",
+          "check": "比较采集戳、到达时间、机体姿态戳与各设备时钟偏移。",
+          "fix": "按采集时间对齐。给等待较晚到达的 TF 设置有界队列和超时，并记录丢弃。"
+        },
+        {
+          "symptom": "提示 extrapolation into the future 或 past",
+          "check": "用 tf2_monitor 看链路的时延，对照请求时间与缓存最早、最晚时间。",
+          "fix": "未来外推先修正时钟或等待所需变换，过去外推复核处理滞后和缓存覆盖。"
+        }
+      ],
+      "deliverables": ["坐标树与发布者清单", "设备时钟和采样戳对照表", "静止及运动回放的误差与丢弃记录"],
+      "references": [
+        {"title": "ROS 2 Jazzy · tf2 排错工具", "url": "https://github.com/ros2/ros2_documentation/blob/jazzy/source/Tutorials/Intermediate/Tf2/Debugging-Tf2-Problems.rst"},
+        {"title": "ROS REP 103 · 单位与坐标约定", "url": "https://github.com/ros-infrastructure/rep/blob/master/rep-0103.rst"},
+        {"title": "ROS REP 105 · map、odom 与 base_link", "url": "https://github.com/ros-infrastructure/rep/blob/master/rep-0105.rst"},
+        {"title": "ROS 2 Design · Clock and Time", "url": "https://design.ros2.org/articles/clock_and_time.html"}
+      ],
+      "figure": {
+        "asset": "knowhow-18.webp",
+        "title": "tf2 坐标链与采集时刻",
+        "caption": "上方是移动机器人从 map 到相机坐标的示例链。下方将采样时刻与两侧的 TF 样本对照，示意延后取值会使用不同的位姿。"
+      },
+      "principles": [
+        {
+          "title": "坐标系定义决定数据在哪儿",
+          "body": "base_link 随机体运动。odom 里的位姿局部连续、长期可漂移，map 为全局定位参考，定位修正时允许跳变。刚性安装的相机外参通常是静态的。运动关节上的传感器仍需沿关节链使用动态变换。"
+        },
+        {
+          "title": "把外参方向写成可检验的式子",
+          "body": "将相机点写入机体坐标时，R 是把相机轴表达在机体系的旋转，t 是相机原点在机体系的位置。用相机原点 P_cam=0 测试时，结果应为 t。求逆时同时转置 R 并将平移转换到逆向坐标。",
+          "formula": "P_base=R·P_cam+t\nP_cam=Rᵀ·(P_base−t)"
+        },
+        {
+          "title": "用同一时间基准匹配观测和位姿",
+          "body": "动态 TF 缓存只覆盖有限时间段。传感器和 TF 的时间戳要属于同一时间基准。实时运行检查设备时钟偏移和漂移，仿真或回放检查 /clock。保留采样戳可估计发布与处理延迟，也能区分时钟误差和队列滞后。"
+        }
+      ]
+    },
+    {
+      "key": "builtin:19",
+      "title": "检查结构连接的预紧力与分离风险",
+      "purpose": "用载荷路径和预紧力上下界复核螺栓连接，区分分离、界面滑移与螺栓过载。",
+      "entry": {
+        "title": "螺栓连接：预紧、刚度分配与分离校核",
+        "primary_category": "机械",
+        "secondary_category": "连接与装配",
+        "source": "NASA-TM-106943、NASA-STD-5020B",
+        "content": "先区分外部拉力、横向力和偏心力矩，并记录紧固件及接合面的装配条件。用最小有效预紧力查剩余夹紧和滑移，用最大预紧力查螺栓及接合件强度。以扭矩控制装配时，应按实际表面和润滑状态建立扭矩与夹紧力的关系。"
+      },
+      "related": ["builtin:8", "builtin:9"],
+      "preflight": [
+        "准备载荷组合、螺栓规格、夹持长度、材料、表面和润滑条件。",
+        "确认装配方案、适用设计准则以及可用的预紧力测量或标定方法。"
+      ],
+      "boundary": "算例使用单螺栓、同轴拉开、线弹性和接合面未分离的简化模型。偏心螺栓组、有垫片或接触变化的连接需按项目方法重新评估。",
+      "nodes": [
+        {"label": "外载荷", "detail": "拉力、剪力与偏心"},
+        {"label": "预紧范围", "detail": "装配散差与服役损失"},
+        {"label": "连接复核", "detail": "夹紧、滑移与强度"},
+        {"label": "实物验证", "detail": "标定与加载记录"}
+      ],
+      "mapCaption": "外载荷按连接刚度分到螺栓增载和夹紧力损失，再分别进入各失效模式的校核。",
+      "steps": [
+        {
+          "title": "画外力和接合面",
+          "action": "沿支架、螺栓组和安装面画自由体图。明确哪些力使接合面张开，哪些沿接合面剪切，哪些因偏心使某侧承受更大载荷。",
+          "check": "每个载荷组合都有方向、力臂和传递路径，最不利紧固位置可定位。"
+        },
+        {
+          "title": "给预紧力定出上下界",
+          "action": "查紧固程序和实际批次标定，记录工具精度、螺纹及支承面摩擦。把装配散差、嵌入松弛与温度工况计入有效预紧力区间。",
+          "check": "能追溯 F₀,min 和 F₀,max 的依据。最小值和最大值对应各自的规定工况。"
+        },
+        {
+          "title": "分别核分离、滑移和强度",
+          "action": "用下限预紧力查最小剩余夹紧力和摩擦承载，用上限查螺栓应力。再检查螺纹剥离、支承面承压和疲劳。复杂几何考虑撬力、部分分离与载荷重新分配。",
+          "check": "工况表能指出控制失效模式及其裕度，所用摩擦系数有记录。"
+        },
+        {
+          "title": "把装配条件写进验收记录",
+          "action": "在代表性样件上用适合的测力或伸长方法标定，记录工具、扭矩或转角、装配顺序和温度。按项目加载程序验证位移及残余夹紧能力。",
+          "check": "换润滑剂、垫圈或紧固件批次时能追溯原始条件，重新确认标定适用性。"
+        }
+      ],
+      "example": {
+        "title": "8 kN 外拉力加到哪一部分？",
+        "given": "外拉力 F=8 kN。螺栓刚度 k_b=120 kN/mm，夹紧件刚度 k_j=480 kN/mm。有效预紧力在 14 至 18 kN。",
+        "body": "刚度系数 φ=120/(120+480)=0.20\n螺栓增载 ΔF_b=φF=1.6 kN\n最低剩余夹紧力=14−(1−0.20)×8=7.6 kN\n最大螺栓轴力=18+1.6=19.6 kN",
+        "result": "模型中的接合面仍受压。19.6 kN 应与紧固件允许载荷比较，横向滑移和疲劳需要各自的判据。"
+      },
+      "problems": [
+        {
+          "symptom": "扭矩读数一致，夹紧力却分散",
+          "check": "检查润滑、涂层、垫圈、螺纹状态、重复使用记录和测量方式。",
+          "fix": "在实际装配组合上测量或标定预紧力，根据散差更新上下界。"
+        },
+        {
+          "symptom": "负载增大后出现接合面位移和磨痕",
+          "check": "检查接合面是否局部张开、松弛、滑移或承压变形，复核载荷偏心。",
+          "fix": "按实际接触和传力结构复核，再用重复加载验证整改后的位移。"
+        }
+      ],
+      "deliverables": ["载荷路径、装配条件与预紧区间表", "分离、滑移、强度和疲劳校核", "样件标定和加载复验记录"],
+      "references": [
+        {"title": "NASA-TM-106943 · 预紧连接简化分析", "url": "https://ntrs.nasa.gov/citations/19960012183"},
+        {"title": "NASA-STD-5020B · 螺纹连接失效模式与要求", "url": "https://standards.nasa.gov/standard/nasa/nasa-std-5020"}
+      ],
+      "figure": {
+        "asset": "knowhow-19.webp",
+        "title": "外拉力如何改变螺栓力和夹紧力",
+        "caption": "图中使用算例的最低预紧力 14 kN 和刚度系数 0.20。拉力增大时，螺栓轴力增加、夹紧力下降，虚线标出 8 kN 工况。"
+      },
+      "principles": [
+        {
+          "title": "扭矩设定与预紧力之间有散差",
+          "body": "拧紧扭矩的一部分克服螺纹副与支承面的摩擦。常用近似 T=K·d·F₀ 的 K 取决于表面、润滑和装配条件，应按实际组合标定。小预紧力关注分离与滑移，大预紧力关注紧固件和接合件的载荷上限。",
+          "formula": "T≈K·d·F₀，K 为该装配组合的扭矩系数"
+        },
+        {
+          "title": "外拉力由螺栓增载和夹紧损失共同承担",
+          "body": "未分离的简化线弹性模型中，螺栓增载是 φF，夹紧损失是 (1−φ)F。两者合计为外拉力。这个特例假定载荷在夹持端面同轴引入，接触条件变化、法兰弯曲和几何偏心会改变分配。",
+          "formula": "φ=k_b/(k_b+k_j)\nF_b=F₀+φF，F_clamp=F₀−(1−φ)F"
+        },
+        {
+          "title": "失效模式各有判据",
+          "body": "单接合面全接触、均匀摩擦的初估中，抗滑力约为最小摩擦系数乘最小剩余夹紧力。出现滑移后，孔和螺栓的承压、剪切及疲劳都可能变化。分离和强度校核要采用适用的载荷系数、允许值与验收条件。"
+        }
+      ]
+    },
+    {
+      "key": "builtin:20",
+      "title": "从经典 CAN 逐步调通 CAN FD",
+      "purpose": "分开验证 FD 帧、数据相位位时序和接收缓冲，定位开启 BRS 或增大载荷后出现的丢帧。",
+      "entry": {
+        "title": "STM32 CAN FD：双速率、DLC 与台架联调",
+        "primary_category": "嵌入式",
+        "secondary_category": "RTOS与通信",
+        "source": "STMicroelectronics AN5348、CAN in Automation",
+        "content": "在独立台架先通经典帧，再通 FD 无位速率切换帧，最后验证启用 BRS 的 FD 帧。分别计算标称和数据位时序，核对收发器与总线拓扑。将 DLC 解码为字节数，并检查发送元素、接收 FIFO 容量与应用层长度。"
+      },
+      "related": ["builtin:5", "builtin:17"],
+      "preflight": [
+        "确认两端控制器支持 FD，收发器和分析仪支持目标数据位速率，并记录终端与支线。",
+        "查具体 STM32 型号的 FDCAN 内核时钟和位时序字段，准备两节点台架及可重复的测试载荷。"
+      ],
+      "boundary": "示例给出有效预分频和时间量子数。实际寄存器编码、SJW、TDC 与速率上限按具体控制器和收发器手册核对。",
+      "nodes": [
+        {"label": "经典帧", "detail": "确认标称时序和 ACK"},
+        {"label": "FD 无 BRS", "detail": "确认帧格式与长度"},
+        {"label": "FD 启用 BRS", "detail": "验证数据相位"},
+        {"label": "稳定性复核", "detail": "波形、错误计数与缓冲"}
+      ],
+      "mapCaption": "每次只改一项。记录开始失败的阶段，便于区分帧格式兼容、位时序和缓冲问题。",
+      "steps": [
+        {
+          "title": "确认总线上的节点能力",
+          "action": "核对每个控制器、收发器和分析仪的模式。先在独立两节点台架上用经典帧核对终端、标称位速率和 ACK。经典 CAN 控制器可能把 FD 帧识别为错误，接入现有总线前需逐节点确认容忍或隔离方案。",
+          "check": "两节点互发稳定，分析仪能和应用匹配帧 ID、序号与数据，错误计数没有持续增长。"
+        },
+        {
+          "title": "验证 FD 帧和 DLC",
+          "action": "先关闭 BRS，用双方都支持的 FD 格式发送 16 字节递增图案。核对发送元素、过滤器和接收 FIFO 的配置，用末字节定位数据是否被截断。",
+          "check": "分析仪识别 FD 帧且 DLC 为 10，接收应用拿到完整 16 字节。"
+        },
+        {
+          "title": "启用 BRS 并核对两个速率",
+          "action": "从 FDCAN 的实际内核时钟计算标称和数据相位。检查两端采样点、SJW 与时钟偏差，按手册评估发射器延迟补偿 TDC。用差分波形和分析仪确认速率切换。",
+          "check": "抓包解码显示正确的 FD/BRS 标志和完整序号，TEC、REC 与错误码维持预期。"
+        },
+        {
+          "title": "在目标线束和负载下复测",
+          "action": "逐步换到目标线束、节点数和发送频率，记录最大发送延迟、序号缺口和 FIFO 溢出。分别保留链路错误与应用收包统计。",
+          "check": "规定工况下的接收率、延迟和错误计数达标，失败帧可以和波形及日志对应。"
+        }
+      ],
+      "example": {
+        "title": "80 MHz 内核时钟如何得到 500 kbit/s 和 2 Mbit/s？",
+        "given": "标称相位 BRP=4、TSEG1=31、TSEG2=8。数据相位 BRP=2、TSEG1=15、TSEG2=4。均为有效值，SYNC_SEG 为 1 TQ。",
+        "body": "标称速率=80 MHz/(4×(1+31+8))=500 kbit/s\n数据速率=80 MHz/(2×(1+15+4))=2 Mbit/s\n两相位采样点分别为 32/40=80% 和 16/20=80%",
+        "result": "两组时序都满足该算例的目标。写入硬件前核对寄存器字段的编码规则，再在目标线束上检查波形和错误计数。"
+      },
+      "problems": [
+        {
+          "symptom": "经典帧正常，开 BRS 后错误增长",
+          "check": "确认 FD 无 BRS 是否正常，再查数据位速率、两端采样点、TDC、支线反射和收发器能力。",
+          "fix": "用台架定位失败相位，按一项一改复测数据速率或线束条件。"
+        },
+        {
+          "symptom": "分析仪显示 FD 帧成功，应用只有 8 字节",
+          "check": "核对 DLC 解码、Message RAM 的元素容量、接收 FIFO 配置和应用复制长度。",
+          "fix": "用已知递增字节和序号验证从接收缓冲到应用的数据长度。"
+        }
+      ],
+      "deliverables": ["两相位位时序表", "各阶段帧格式、DLC 与错误计数日志", "目标线束下的波形和接收统计"],
+      "references": [
+        {"title": "ST AN5348 · STM32 FDCAN 外设应用笔记", "url": "https://www.st.com/resource/en/application_note/an5348-introduction-to-fdcan-peripherals-for-stm32-mcus-stmicroelectronics.pdf"},
+        {"title": "CiA · CAN FD 帧与数据长度", "url": "https://www.can-cia.org/can-knowledge/can-fd-the-basic-idea"}
+      ],
+      "figure": {
+        "asset": "knowhow-20.webp",
+        "title": "CAN FD 的双位速率与 DLC 对照",
+        "caption": "上方按功能示意开启 BRS 后的速率切换及回到标称时序的 ACK。下方列出超过 8 字节时的 DLC 映射。图中区段宽度不对应实际位数。"
+      },
+      "principles": [
+        {
+          "title": "FDF 和 BRS 分别决定什么",
+          "body": "FDF 区分 FD 帧和经典帧。BRS 控制 FD 帧中数据相位的位速率切换。仲裁与 ACK 沿用标称时序。FD 帧也可关闭 BRS，以同一速率验证帧格式和较长载荷。"
+        },
+        {
+          "title": "同一计算方法分别用于两相位",
+          "body": "一个标称位由同步段、TSEG1 和 TSEG2 组成，采样点在 TSEG1 结束处。数据相位用独立分频和分段。可用分段范围、寄存器编码和发射器延迟补偿按型号手册判定。",
+          "formula": "速率=f_ker/[BRP·(1+TSEG1+TSEG2)]\n采样点=(1+TSEG1)/(1+TSEG1+TSEG2)"
+        },
+        {
+          "title": "DLC 与数据字节数分开记录",
+          "body": "DLC 从 0 到 8 时直接表示字节数。FD 帧的 9 至 15 依次表示 12、16、20、24、32、48、64 字节。应用如有 10 字节有效载荷，可按协议约定填充到 12 字节并携带有效长度，收发双方须采用一致编码。"
+        }
+      ]
+    },
+    {
+      "key": "builtin:21",
+      "title": "按运行周期校核伺服电机的峰值和温升",
+      "purpose": "把加速、巡航、制动和保持分成工况，按电机轴扭矩、转速和持续时间筛选电机与驱动器。",
+      "entry": {
+        "title": "伺服电机选型：峰值、RMS 扭矩与热限制",
+        "primary_category": "电气",
+        "secondary_category": "电机与驱动",
+        "source": "OMRON 伺服技术指南、Oriental Motor 选型计算",
+        "content": "把负载、传动和加速度换算到电机轴，按时间计算周期 RMS 扭矩，逐段核对峰值转速、峰值扭矩和允许持续时间。用本机安装方式、环境温度及冷却条件复核连续能力，最后检查电流、温升、母线电压和保护日志。"
+      },
+      "related": ["builtin:1", "builtin:2", "builtin:3"],
+      "preflight": [
+        "准备负载、惯量、运行时间、保持负载、传动比及效率数据。",
+        "查电机和驱动器配套曲线、母线条件、冷却方式、环境温度与热保护限制。"
+      ],
+      "boundary": "RMS 扭矩适合估算周期性负载且扭矩常数近似稳定时的铜耗。速度相关损耗、长峰值、温升和减速再生需与厂商模型和温度实测一起复核。",
+      "nodes": [
+        {"label": "运动周期", "detail": "加速、运行、减速、保持"},
+        {"label": "轴端换算", "detail": "扭矩、转速与时间"},
+        {"label": "查允许曲线", "detail": "连续区、峰值区、驱动器"},
+        {"label": "热平衡复核", "detail": "温度、母线与保护事件"}
+      ],
+      "mapCaption": "先把扭矩统一到电机轴，再用同一整周期同时判断峰值、热负载和减速工况。",
+      "steps": [
+        {
+          "title": "列出每段负载和运动量",
+          "action": "按轴方向写出外载、摩擦、重力和加速度。记录启动、反向、停靠保持与峰值持续时间，注明重复周期和最不利工况。",
+          "check": "每段都有扭矩方向、绝对转速及持续时间，停止但带负载的片段已纳入。"
+        },
+        {
+          "title": "折算到电机轴并计算 RMS",
+          "action": "统一减速比定义和正反向的效率模型，计入电机与传动惯量。分段近似时按各段时间加权平方；使用日志时按相邻样本的时长计算。",
+          "check": "RMS、最大绝对扭矩和最高转速都在电机轴口径，制动扭矩没有在计算中被抵消。"
+        },
+        {
+          "title": "逐个工作点核对电机和驱动器",
+          "action": "在要求转速下比对扭矩包络，核对峰值可持续时间和重复间隔。按环境温度、安装散热和供电降额，再校核驱动电流、减速器和再生能力。",
+          "check": "连续负载与各峰值点均有允许值依据，所用额定值对应实际安装环境。"
+        },
+        {
+          "title": "用完整运行周期确认温度",
+          "action": "按设备调试规程从限载开始记录转速、扭矩估计或电流、母线电压和温度，逐步做到目标负载与规定验证时长。注明测的是绕组、壳体还是驱动器温度。",
+          "check": "温度趋势、保护事件与周期都可追溯，最终以项目和厂商允许值判定。"
+        }
+      ],
+      "example": {
+        "title": "同一电机轴一个 4 s 周期的热负载",
+        "given": "加速 +4 N·m 运行 0.4 s，巡航 +1.2 N·m 运行 1.2 s，制动 −3.5 N·m 运行 0.4 s，保持 +0.8 N·m 运行 2.0 s。",
+        "body": "τ_RMS=√[(4²×0.4+1.2²×1.2+3.5²×0.4+0.8²×2.0)/4.0]\nτ_RMS≈1.89 N·m，|τ| 峰值为 4.00 N·m",
+        "result": "按约 1.89 N·m 检查持续热负载，同时检查 0.4 s 峰值对应转速下的扭矩和电流能力。制动段需再确认母线能量处理。"
+      },
+      "problems": [
+        {
+          "symptom": "平均扭矩不高，连续运行温升仍过限",
+          "check": "看是否漏算制动和静止保持，核对安装散热、环境温度及高转速损耗。",
+          "fix": "用实际周期重算 RMS，再将温升曲线和厂商降额条件对齐。"
+        },
+        {
+          "symptom": "加速过流或减速母线过压",
+          "check": "对照对应转速的峰值扭矩、驱动器峰值电流时限与再生记录。",
+          "fix": "按设备能力复核运动曲线、传动比和再生方案，并重测最不利循环。"
+        }
+      ],
+      "deliverables": ["电机轴扭矩、转速和持续时间表", "连续与峰值能力及降额依据", "温升、母线电压与保护日志"],
+      "references": [
+        {"title": "OMRON · 伺服有效扭矩及驱动器术语", "url": "https://www.ia.omron.com/support/guide/14/explanation_of_terms.html"},
+        {"title": "Oriental Motor · 负载、惯量与有效扭矩计算", "url": "https://www.orientalmotor.com/technology/motor-sizing-calculations.html"}
+      ],
+      "figure": {
+        "asset": "knowhow-21.webp",
+        "title": "四段伺服运动周期的扭矩曲线",
+        "caption": "曲线按算例画出电机轴的加速、巡航、制动和保持扭矩。制动段虽为负值，计算 RMS 时仍对热负载有贡献。"
+      },
+      "principles": [
+        {
+          "title": "先统一电机轴侧和负载侧",
+          "body": "若减速比 i 定义为电机转速除以输出转速，理想传动下负载惯量折到电机轴为 J_load/i²。加速转矩取电机轴等效总惯量乘角加速度。实际传动还需考虑摩擦、效率和正反功率方向。",
+          "formula": "J_ref=J_load/i²，τ_acc=J_eq·α_m"
+        },
+        {
+          "title": "用均方根估计周期热负载",
+          "body": "扭矩常数近似稳定时，电流随扭矩变化，铜耗随电流平方变化。各段扭矩平方后按持续时间加权，可以把正负扭矩和静止保持都纳入热负载。样本间隔不等时须保留时间权重。",
+          "formula": "τ_RMS=√[Σ(τ_i²·t_i)/Σt_i]"
+        },
+        {
+          "title": "峰值能力取决于转速和时间",
+          "body": "同一电机的峰值扭矩随转速、母线电压与驱动限流而变。查曲线时同时比较幅值、持续时间及恢复间隔。τ·ω 为负表示机械功率流向电机，实际回馈能量还受电机、驱动和制动回路损耗影响。"
         }
       ]
     }

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import '../explore/source_inbox.dart';
 import '../../shared/models/list_filters.dart';
 import '../../shared/widgets/list_filter_button.dart';
 import 'career_filters.dart';
+import 'live_jobs_page.dart';
 import '../../shared/widgets/atlas_widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/asset_catalog.dart';
@@ -11,10 +11,12 @@ import '../../shared/widgets/collection_page.dart';
 import '../../shared/widgets/entity_editor.dart';
 import '../workspace/catalog.dart';
 import '../workspace/workspace_controller.dart';
+import 'career_snapshot_controller.dart';
 
 class CareerPage extends StatefulWidget {
-  const CareerPage({super.key, required this.controller});
+  const CareerPage({super.key, required this.controller, this.snapshots});
   final WorkspaceController controller;
+  final CareerSnapshotController? snapshots;
   @override
   State<CareerPage> createState() => _CareerPageState();
 }
@@ -27,20 +29,22 @@ class _CareerPageState extends State<CareerPage> {
   Widget build(BuildContext context) => DefaultTabController(
     length: 5,
     child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Padding(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, 17),
+          padding: EdgeInsets.fromLTRB(20, 18, 20, 12),
           child: AtlasPageHeader(
-            title: '职业与机会',
-            subtitle: '整理自己的经历，让每一次投递都有准备。',
-            eyebrow: 'YOUR NEXT CHAPTER',
+            title: '简历投递',
+            subtitle: '查找在招岗位、记录投递进展和下次跟进。',
           ),
         ),
         const TabBar(
           isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          padding: EdgeInsets.symmetric(horizontal: 8),
           tabs: [
             Tab(text: '投递记录'),
-            Tab(text: '实时岗位与公告'),
+            Tab(text: '在招岗位'),
             Tab(text: '岗位与匹配'),
             Tab(text: '主简历'),
             Tab(text: '简历版本'),
@@ -49,12 +53,22 @@ class _CareerPageState extends State<CareerPage> {
         Expanded(
           child: TabBarView(
             children: [
-              CollectionPage(
-                embedded: true,
-                controller: widget.controller,
-                kind: 'applications',
+              Builder(
+                builder: (context) => ListenableBuilder(
+                  listenable: widget.controller,
+                  builder: (_, _) => CollectionPage(
+                    embedded: true,
+                    controller: widget.controller,
+                    kind: 'applications',
+                    onBrowseJobs: () =>
+                        DefaultTabController.of(context).animateTo(1),
+                  ),
+                ),
               ),
-              SourceInbox(controller: widget.controller, purpose: 'career'),
+              LiveJobsPage(
+                controller: widget.controller,
+                snapshots: widget.snapshots,
+              ),
               FutureBuilder<Map<String, dynamic>>(
                 future: _catalog,
                 initialData: AssetCatalog.cached,
@@ -117,10 +131,29 @@ class _CareerPageState extends State<CareerPage> {
                         );
                   return Column(
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
-                        child: Text(
-                          '保留原项目岗位目录。开放状态、条件和截止日期请以企业官网为准。匹配按简历关键词计算。',
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Wrap(
+                            spacing: 8,
+                            alignment: WrapAlignment.start,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              const Text('参考岗位按主简历关键词匹配。当前公开岗位见「在招岗位」。'),
+                              if (resume.trim().isEmpty)
+                                TextButton.icon(
+                                  onPressed: () => DefaultTabController.of(
+                                    context,
+                                  ).animateTo(3),
+                                  icon: const Icon(
+                                    Icons.description_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('完善主简历'),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                       Padding(
@@ -258,7 +291,11 @@ class _CareerPageState extends State<CareerPage> {
                                               initial: {
                                                 'company': item.job['company'],
                                                 'role': item.job['role'],
-                                                'channel': item.job['applyUrl'],
+                                                'channel':
+                                                    item.job['source'] ??
+                                                    '岗位参考目录',
+                                                'posting_url':
+                                                    item.job['applyUrl'],
                                                 'status': '待投递',
                                               },
                                             ),

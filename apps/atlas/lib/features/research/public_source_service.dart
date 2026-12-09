@@ -2,6 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 
+class PublicSourceHttpException extends FormatException {
+  PublicSourceHttpException(this.status) : super('来源暂不可用（HTTP $status）。');
+
+  final int status;
+}
+
 class PublicSourceService {
   static const maxBytes = 2 * 1024 * 1024;
   static Future<Uri> checkedUrl(String input) async {
@@ -39,12 +45,18 @@ class PublicSourceService {
     return uri;
   }
 
-  static Future<String> fetch(String input) async {
+  static Future<String> fetch(
+    String input, {
+    Future<void> Function(Uri)? beforeRequest,
+    String? userAgent,
+  }) async {
     final client = http.Client();
     try {
       var uri = await checkedUrl(input);
       for (var redirect = 0; redirect < 5; redirect++) {
+        await beforeRequest?.call(uri);
         final request = http.Request('GET', uri)..followRedirects = false;
+        if (userAgent != null) request.headers['User-Agent'] = userAgent;
         final response = await client
             .send(request)
             .timeout(const Duration(seconds: 20));
@@ -58,7 +70,7 @@ class PublicSourceService {
           continue;
         }
         if (response.statusCode != 200) {
-          throw FormatException('来源暂不可用（HTTP ${response.statusCode}）。');
+          throw PublicSourceHttpException(response.statusCode);
         }
         final bytes = <int>[];
         await for (final chunk in response.stream.timeout(

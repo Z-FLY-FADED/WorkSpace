@@ -40,7 +40,11 @@ AI is off by default. Public-source collection and rule-based filtering do not r
 - **Separate WeChat source categories:** Extract individual publicly readable WeChat articles and connect authorized subscription feeds; filter by topic, category and recency. [Source guide](docs/industry-sources.md)
 - **Bring your own AI API:** Configure multiple API connections, search account-scoped materials, summarize content and preview edits. Saving a confirmed edit checks the material's revision to avoid overwriting newer changes from another device.
 
-Collection starts when the user clicks “Update sources”; there is currently no scheduled background collection. Website login requirements, verification challenges, anti-scraping measures and service timeouts can affect availability. A single WeChat article URL does not discover new posts automatically; continuous updates require a subscription service you have authorized. Live WeChat tests that returned verification pages were recorded as failures. **Continuous collection of the latest WeChat public-account posts has not yet been connected.** A recruitment source link does not confirm that a position is still open. Stock prices are shown in their original currencies.
+In the 0.6.0 preview, click “Update sources” to start collection. Website login requirements, verification challenges, anti-scraping measures and service timeouts can affect availability. A single WeChat article URL does not discover new posts automatically; continuous updates require a subscription service you have authorized. Live WeChat tests that returned verification pages were recorded as failures. **Continuous collection of the latest WeChat public-account posts has not yet been connected.** A recruitment source link does not confirm that a position is still open. Stock prices are shown in their original currencies.
+
+## Job collection in the current source
+
+Click “Update sources” to refresh custom feeds. With public sources enabled, Windows and Android collect job listings in the background when the workspace opens. The source directory covers employers, state-owned enterprises, civil service, public institutions, job boards and universities. It shows each university’s WeChat account and subscription status. BOSS Zhipin, Liepin, Zhaopin and university WeChat updates require an authorized subscription. [Job sources and startup collection](docs/career-sources.md)
 
 ## Screenshots
 

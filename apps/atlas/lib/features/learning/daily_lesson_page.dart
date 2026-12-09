@@ -140,7 +140,7 @@ class _DailyLessonPageState extends State<DailyLessonPage> {
                                                     fontSize: 24,
                                                     fontWeight: FontWeight.w500,
                                                     height: 1.4,
-                                                    color: AtlasColors.gold,
+                                                    color: AtlasColors.accent,
                                                   ),
                                                 ),
                                                 if ((word['reading'] ?? '')
@@ -163,7 +163,7 @@ class _DailyLessonPageState extends State<DailyLessonPage> {
                                             ),
                                             style: const TextStyle(
                                               fontSize: 12,
-                                              color: Color(0xFFB9AA97),
+                                              color: AtlasColors.outline,
                                               letterSpacing: 1,
                                             ),
                                           ),
@@ -212,7 +212,7 @@ class _DailyLessonPageState extends State<DailyLessonPage> {
                   Container(
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      color: AtlasColors.sage,
+                      color: AtlasColors.tealSoft,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Column(

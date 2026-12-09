@@ -5,6 +5,8 @@ import '../../features/workspace/catalog.dart';
 import '../../features/workspace/entity.dart';
 import '../../features/workspace/workspace_controller.dart';
 import '../../features/planning/planning.dart';
+import '../../features/career/career_tracking.dart';
+import '../../features/career/career_link.dart';
 
 WorkspaceEntity editorEntityFor(
   WorkspaceController controller,
@@ -258,7 +260,20 @@ class _EntityEditorState extends State<EntityEditor> {
           () => DateTime.now().toUtc().toIso8601String(),
         );
       }
-      await widget.controller.save(base, payload);
+      if (widget.spec.kind == 'applications') {
+        final link = payload['posting_url']?.toString() ?? '';
+        if (link.isNotEmpty &&
+            link != base.text('posting_url') &&
+            careerLink(link) == null) {
+          throw const FormatException('岗位原文请填写有效的 HTTPS 链接。');
+        }
+      }
+      await widget.controller.save(
+        base,
+        widget.spec.kind == 'applications'
+            ? applicationProgress(base, payload, DateTime.now())
+            : payload,
+      );
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (e is PostgrestException && e.code == '40001') {
